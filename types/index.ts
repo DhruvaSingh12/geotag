@@ -1,0 +1,37 @@
+export interface GeotaggedPhoto {
+  id: string;
+  uri: string;
+  timestamp: number;
+  location: GeoLocation;
+  address?: string;
+  note?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface GeoLocation {
+  latitude: number;
+  longitude: number;
+  altitude?: number | null;
+  accuracy?: number | null;
+  heading?: number | null;
+  speed?: number | null;
+}
+
+export interface LocationState {
+  location: GeoLocation | null;
+  address: string | null;
+  note: string;
+  isLoading: boolean;
+  error: string | null;
+}
+
+export type CameraFacing = "front" | "back";
+export type FlashMode = "off" | "on" | "auto";
+
+export interface CapturedPhoto {
+  uri: string;
+  width: number;
+  height: number;
+  base64?: string;
+}
