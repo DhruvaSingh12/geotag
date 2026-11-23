@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
@@ -13,7 +13,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as MediaLibrary from "expo-media-library";
-import { captureRef } from "react-native-view-shot";
 import {
   ArrowLeft,
   Share2,
@@ -55,9 +54,6 @@ export default function PreviewScreen() {
   );
   const [isSaving, setIsSaving] = useState(false);
 
-  // ViewShot ref to stamp geotag visually onto exported image
-  const photoContainerRef = useRef<View>(null);
-
   // Open location in Google Maps / Apple Maps
   const handleOpenInMaps = () => {
     if (!location) return;
@@ -67,7 +63,7 @@ export default function PreviewScreen() {
     });
   };
 
-  // Save photo to device's photo library (captures with visual geotag stamp)
+  // Save photo to device's photo library (with embedded GPS EXIF)
   const handleSaveToGallery = async () => {
     try {
       setIsSaving(true);
@@ -80,33 +76,16 @@ export default function PreviewScreen() {
         return;
       }
 
-      let saveUri = params.uri;
-
-      // Capture stamped photo if possible
-      try {
-        if (photoContainerRef.current) {
-          const stampedUri = await captureRef(photoContainerRef, {
-            format: "jpg",
-            quality: 0.95,
-          });
-          if (stampedUri) {
-            saveUri = stampedUri;
-          }
-        }
-      } catch (e) {
-        console.warn("Could not capture stamped view, saving original:", e);
-      }
-
       // Re-embed EXIF if location exists
       if (location) {
         try {
-          await embedGpsExif(saveUri, location);
+          await embedGpsExif(params.uri, location);
         } catch {
           // ignore
         }
       }
 
-      await MediaLibrary.saveToLibraryAsync(saveUri);
+      await MediaLibrary.saveToLibraryAsync(params.uri);
       Alert.alert("Saved!", "Geotagged photo saved to your gallery.");
     } catch (error) {
       console.error("Save to gallery error:", error);
@@ -116,24 +95,9 @@ export default function PreviewScreen() {
     }
   };
 
-  // Share photo
+  // Share photo with location details and maps link
   const handleShare = async () => {
     try {
-      let shareUri = params.uri;
-      try {
-        if (photoContainerRef.current) {
-          const stampedUri = await captureRef(photoContainerRef, {
-            format: "jpg",
-            quality: 0.9,
-          });
-          if (stampedUri) {
-            shareUri = stampedUri;
-          }
-        }
-      } catch {
-        // fallback to original
-      }
-
       const mapLink = location
         ? `\nMap: https://www.google.com/maps/search/?api=1&query=${location.latitude},${location.longitude}`
         : "";
@@ -143,7 +107,7 @@ export default function PreviewScreen() {
       }${mapLink}`;
 
       await Share.share({
-        url: shareUri,
+        url: params.uri,
         message,
       });
     } catch {
@@ -207,12 +171,8 @@ export default function PreviewScreen() {
 
   return (
     <View className="flex-1 bg-black">
-      {/* Photo Container for Visual Stamping */}
-      <View
-        ref={photoContainerRef}
-        collapsable={false}
-        className="flex-1 bg-black justify-center items-center overflow-hidden"
-      >
+      {/* Photo Container */}
+      <View className="flex-1 bg-black justify-center items-center overflow-hidden">
         <Image
           source={{ uri: params.uri }}
           className="w-full h-full"

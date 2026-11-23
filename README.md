@@ -1,6 +1,9 @@
 # GeoTag Camera 📍📷
 
-A modern, camera-first React Native application built with **Expo SDK 57**, **NativeWind 4 (TailwindCSS)**, and **TypeScript**, following the exact architecture patterns from the `chess-rn` project.
+A modern, camera-first React Native application built with **Expo SDK 58**, **NativeWind 4 (TailwindCSS)**, and **TypeScript**, following the architecture patterns from the `chess-rn` project.
+
+> [!NOTE]
+> **100% Expo Go Compatible**: This application uses exclusively built-in Expo native modules and pure JavaScript libraries. You can open and run it directly in the **Expo Go app** on your iOS or Android device with **zero need for development builds or prebuild**.
 
 ---
 
@@ -8,7 +11,7 @@ A modern, camera-first React Native application built with **Expo SDK 57**, **Na
 
 ### 1. Camera-First Experience
 - Opens directly to the full-bleed camera viewfinder by default (just like the stock camera app).
-- Standard camera controls: shutter button, flip camera (front/back), flash toggle (off/on/auto), and rule-of-thirds grid.
+- Standard camera controls: shutter button, flip camera (front/back), flash toggle (`off`/`on`/`auto`), and rule-of-thirds grid.
 - **Last Clicked Image Preview**: Dedicated live thumbnail on the **bottom right** displaying the most recent geotagged photo. Tapping it directly opens the photo preview.
 
 ### 2. Live & Automatic Geotagging
@@ -26,25 +29,23 @@ A modern, camera-first React Native application built with **Expo SDK 57**, **Na
 - Tap **"Geotag Existing Photo"** (or the import button in the gallery) to select any image from the device library.
 - Automatically reads existing EXIF GPS metadata if present, or allows applying current GPS / custom location.
 
-### 5. Dual Geotag Persistence
-- **Physical Visual Stamping**: Automatically stamps the geotag card (coordinates, address, telemetry, date/time, notes) onto exported images using `react-native-view-shot`.
-- **Hardware EXIF Embedding**: Writes standard EXIF GPS tags (`GPSLatitude`, `GPSLongitude`, `GPSAltitude`, `GPSTimeStamp`, `GPSDateStamp`) directly into the JPEG file using `piexifjs`.
+### 5. Hardware EXIF GPS Embedding
+- Writes standard EXIF GPS tags (`GPSLatitude`, `GPSLongitude`, `GPSAltitude`, `GPSTimeStamp`, `GPSDateStamp`) directly into the JPEG file using `piexifjs`.
+- Photos saved to your device library retain their geolocation metadata natively.
 
 ---
 
 ## 🏗️ Architecture & Tech Stack
 
-Directly mirrored from `chess-rn`:
-
-- **Framework**: Expo SDK 57 (`newArchEnabled: true`), React Native 0.86.3, React 19.2.3
-- **Router**: Expo Router (`expo-router/entry`) with typed routes
+- **Framework**: Expo SDK 58 (`newArchEnabled: true`), React Native 0.88.1, React 19.3.0
+- **Router**: Expo Router 58 (`expo-router/entry`) with typed routes
 - **Styling**: NativeWind 4.2.6 + TailwindCSS 3.4.19 with HSL color tokens
 - **Camera & Sensors**: `expo-camera`, `expo-location`
 - **File System & Storage**: `expo-file-system`, `@react-native-async-storage/async-storage`
 - **Media & Gallery**: `expo-media-library`, `expo-image-picker`
-- **EXIF & Watermark**: `piexifjs`, `react-native-view-shot`
+- **EXIF**: `piexifjs` (pure JS, runs everywhere)
 - **Icons**: `lucide-react-native`
-- **Gestures & Animations**: `react-native-gesture-handler`, `react-native-reanimated`
+- **Gestures & Animations**: `react-native-gesture-handler`, `react-native-reanimated`, `react-native-worklets`
 
 ---
 
@@ -86,23 +87,11 @@ geotag/
 
 ---
 
-## 🚀 Getting Started
+## 🚀 Running in Expo Go
 
-### 1. Install Dependencies
-```bash
-npm install
-```
-
-### 2. Start the Development Server
-```bash
-npm run start
-```
-
-### 3. Run on Android / iOS
-```bash
-# Android
-npm run android
-
-# iOS (macOS required)
-npm run ios
-```
+1. **Install Expo Go** on your physical phone (from Google Play Store or Apple App Store).
+2. **Start the development server**:
+   ```bash
+   npm run start
+   ```
+3. Scan the QR code displayed in your terminal using the Expo Go app (Android) or the native Camera app (iOS).
