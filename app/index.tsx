@@ -60,7 +60,7 @@ export default function CameraScreen() {
 
   // Toggle flash mode
   const handleToggleFlash = useCallback(() => {
-    setFlash((prev) => {
+    setFlash((prev: FlashMode) => {
       if (prev === "off") return "on";
       if (prev === "on") return "auto";
       return "off";
@@ -69,12 +69,12 @@ export default function CameraScreen() {
 
   // Flip camera facing
   const handleFlipCamera = useCallback(() => {
-    setFacing((prev) => (prev === "back" ? "front" : "back"));
+    setFacing((prev: CameraFacing) => (prev === "back" ? "front" : "back"));
   }, []);
 
   // Toggle Rule-of-Thirds Grid
   const handleToggleGrid = useCallback(() => {
-    setShowGrid((prev) => !prev);
+    setShowGrid((prev: boolean) => !prev);
   }, []);
 
   // Take photo

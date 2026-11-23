@@ -29,7 +29,7 @@ export function useLocation() {
 
         if (status !== "granted") {
           setHasPermission(false);
-          setState((prev) => ({
+          setState((prev: LocationState) => ({
             ...prev,
             isLoading: false,
             error: "Location permission denied",
@@ -57,7 +57,7 @@ export function useLocation() {
         const address = await reverseGeocode(geo.latitude, geo.longitude);
         if (!mounted) return;
 
-        setState((prev) => ({
+        setState((prev: LocationState) => ({
           ...prev,
           location: geo,
           address,
@@ -75,7 +75,7 @@ export function useLocation() {
           async (loc) => {
             if (!mounted) return;
             // Only update coordinates automatically if user hasn't manually overridden
-            setState((prev) => {
+            setState((prev: LocationState) => {
               if (isManualOverride) {
                 // Keep heading/accuracy updated if available
                 return {
@@ -102,7 +102,7 @@ export function useLocation() {
               reverseGeocode(updatedGeo.latitude, updatedGeo.longitude).then(
                 (newAddress) => {
                   if (mounted) {
-                    setState((current) => ({
+                    setState((current: LocationState) => ({
                       ...current,
                       address: newAddress,
                     }));
@@ -121,7 +121,7 @@ export function useLocation() {
         );
       } catch (error) {
         if (!mounted) return;
-        setState((prev) => ({
+        setState((prev: LocationState) => ({
           ...prev,
           isLoading: false,
           error: "Failed to get location",
@@ -143,7 +143,7 @@ export function useLocation() {
   const refreshLocation = useCallback(async () => {
     try {
       setIsManualOverride(false);
-      setState((prev) => ({ ...prev, isLoading: true }));
+      setState((prev: LocationState) => ({ ...prev, isLoading: true }));
       const location = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
       });
@@ -159,7 +159,7 @@ export function useLocation() {
 
       const address = await reverseGeocode(geo.latitude, geo.longitude);
 
-      setState((prev) => ({
+      setState((prev: LocationState) => ({
         ...prev,
         location: geo,
         address,
@@ -169,7 +169,7 @@ export function useLocation() {
 
       return geo;
     } catch (error) {
-      setState((prev) => ({
+      setState((prev: LocationState) => ({
         ...prev,
         isLoading: false,
         error: "Failed to refresh location",
@@ -182,7 +182,7 @@ export function useLocation() {
   const setCustomLocation = useCallback(
     async (latitude: number, longitude: number, note?: string) => {
       setIsManualOverride(true);
-      setState((prev) => ({ ...prev, isLoading: true }));
+      setState((prev: LocationState) => ({ ...prev, isLoading: true }));
 
       const geo: GeoLocation = {
         latitude,
@@ -195,7 +195,7 @@ export function useLocation() {
 
       const address = await reverseGeocode(latitude, longitude);
 
-      setState((prev) => ({
+      setState((prev: LocationState) => ({
         ...prev,
         location: geo,
         address,
@@ -209,7 +209,7 @@ export function useLocation() {
 
   // Set custom note only
   const setNote = useCallback((note: string) => {
-    setState((prev) => ({ ...prev, note }));
+    setState((prev: LocationState) => ({ ...prev, note }));
   }, []);
 
   return {

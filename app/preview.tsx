@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as MediaLibrary from "expo-media-library";
+import * as Location from "expo-location";
 import {
   ArrowLeft,
   Share2,
@@ -169,6 +170,28 @@ export default function PreviewScreen() {
     setShowLocationEditor(false);
   };
 
+  // Sync live GPS location
+  const handleUseCurrentLocation = async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permission Required", "Location permission is needed to fetch GPS coordinates.");
+        return;
+      }
+      const currentPos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      await handleUpdateLocation(
+        currentPos.coords.latitude,
+        currentPos.coords.longitude,
+        note ?? undefined
+      );
+    } catch (e) {
+      console.warn("Failed to get current location:", e);
+      Alert.alert("Error", "Could not fetch current GPS location.");
+    }
+  };
+
   return (
     <View className="flex-1 bg-black">
       {/* Photo Container */}
@@ -282,7 +305,7 @@ export default function PreviewScreen() {
           currentAddress={address}
           currentNote={note}
           onSave={handleUpdateLocation}
-          onUseCurrentLocation={() => {}}
+          onUseCurrentLocation={handleUseCurrentLocation}
           onClose={() => setShowLocationEditor(false)}
         />
       </Modal>
