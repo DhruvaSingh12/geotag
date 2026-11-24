@@ -9,14 +9,7 @@ import {
   Platform,
   ScrollView,
 } from "react-native";
-import {
-  Search,
-  Navigation,
-  X,
-  Check,
-  Tag,
-  MapPin,
-} from "lucide-react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { GeoLocation } from "@/types";
 import { forwardGeocode } from "@/utils/geocoding";
 
@@ -28,6 +21,8 @@ interface LocationEditorProps {
   onUseCurrentLocation: () => void;
   onClose: () => void;
 }
+
+const PRESET_TAGS = ["Site Survey", "Inspection", "Field Work", "Travel", "Client A", "Meeting"];
 
 export function LocationEditor({
   currentLocation,
@@ -86,80 +81,203 @@ export function LocationEditor({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
-      className="flex-1 bg-black"
+      style={{ flex: 1, backgroundColor: "#121214" }}
     >
-      <View className="flex-1 bg-zinc-950">
-        {/* Top Header */}
-        <View className="flex-row items-center justify-between px-5 pt-12 pb-4 border-b border-white/10">
+      <View style={{ flex: 1, backgroundColor: "#121214" }}>
+        {/* Drag handle */}
+        <View
+          style={{
+            width: 36,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: "rgba(255,255,255,0.25)",
+            alignSelf: "center",
+            marginTop: 10,
+            marginBottom: 6,
+          }}
+        />
+
+        {/* Top Header Bar */}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            paddingHorizontal: 20,
+            paddingVertical: 14,
+            borderBottomWidth: 1,
+            borderBottomColor: "rgba(255,255,255,0.08)",
+          }}
+        >
           <TouchableOpacity
             onPress={onClose}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            className="w-9 h-9 rounded-full bg-white/10 items-center justify-center"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           >
-            <X size={20} color="#cbd5e1" />
+            <Text style={{ color: "#94a3b8", fontSize: 15, fontWeight: "500" }}>Cancel</Text>
           </TouchableOpacity>
-          <Text className="text-white text-base font-bold">
-            Edit Tag & Location
+
+          <Text style={{ color: "#ffffff", fontSize: 16, fontWeight: "700" }}>
+            Edit Geotag & Note
           </Text>
+
           <TouchableOpacity
             onPress={handleSave}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            className="w-9 h-9 rounded-full bg-blue-600 items-center justify-center"
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={{
+              backgroundColor: "#2563eb",
+              borderRadius: 16,
+              paddingHorizontal: 14,
+              paddingVertical: 6,
+            }}
           >
-            <Check size={20} color="#ffffff" />
+            <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "700" }}>Save</Text>
           </TouchableOpacity>
         </View>
 
         <ScrollView
-          className="flex-1 px-5 pt-4"
+          style={{ flex: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 40 }}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: 40 }}
         >
-          {/* Custom Note / Title / Project Field */}
-          <View className="mb-5">
-            <View className="flex-row items-center mb-1.5">
-              <Tag size={13} color="#60a5fa" />
-              <Text className="text-gray-300 text-xs font-semibold ml-1.5 uppercase tracking-wider">
-                Note / Tag / Project
+          {/* Note / Tag Section */}
+          <View
+            style={{
+              backgroundColor: "#1c1c20",
+              borderRadius: 20,
+              padding: 16,
+              marginBottom: 16,
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.06)",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+              <Ionicons name="pricetag" size={15} color="#60a5fa" />
+              <Text
+                style={{
+                  color: "#cbd5e1",
+                  fontSize: 12,
+                  fontWeight: "700",
+                  marginLeft: 8,
+                  letterSpacing: 0.5,
+                  textTransform: "uppercase",
+                }}
+              >
+                Custom Tag or Note
               </Text>
             </View>
-            <TextInput
-              className="bg-white/10 rounded-xl text-white text-sm px-4 py-3 border border-white/10"
-              placeholder="e.g. Site Inspection, Survey #12, Client A"
-              placeholderTextColor="#64748b"
-              value={note}
-              onChangeText={setNote}
-              autoCorrect={false}
-            />
+
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: "rgba(255,255,255,0.06)",
+                borderRadius: 14,
+                paddingHorizontal: 14,
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.1)",
+              }}
+            >
+              <Text style={{ color: "#60a5fa", fontSize: 16, fontWeight: "700", marginRight: 6 }}>
+                #
+              </Text>
+              <TextInput
+                style={{
+                  flex: 1,
+                  color: "#ffffff",
+                  fontSize: 14,
+                  paddingVertical: 12,
+                }}
+                placeholder="e.g. Survey, Inspection, Site A"
+                placeholderTextColor="#64748b"
+                value={note}
+                onChangeText={setNote}
+                autoCorrect={false}
+              />
+              {note ? (
+                <TouchableOpacity onPress={() => setNote("")}>
+                  <Ionicons name="close-circle" size={18} color="#64748b" />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* Quick preset suggestions */}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
+              {PRESET_TAGS.map((tag) => (
+                <TouchableOpacity
+                  key={tag}
+                  onPress={() => setNote(tag)}
+                  style={{
+                    backgroundColor:
+                      note === tag ? "rgba(37,99,235,0.3)" : "rgba(255,255,255,0.06)",
+                    borderRadius: 12,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderWidth: 1,
+                    borderColor:
+                      note === tag ? "#3b82f6" : "rgba(255,255,255,0.08)",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: note === tag ? "#60a5fa" : "#94a3b8",
+                      fontSize: 11,
+                      fontWeight: "600",
+                    }}
+                  >
+                    #{tag}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
 
-          {/* Current detected address display */}
-          {currentAddress ? (
-            <View className="bg-white/5 rounded-xl p-3.5 mb-5 border border-white/5">
-              <View className="flex-row items-center mb-1">
-                <MapPin size={12} color="#94a3b8" />
-                <Text className="text-gray-400 text-[11px] font-medium ml-1">
-                  Current Detected Address:
-                </Text>
-              </View>
-              <Text className="text-gray-200 text-xs leading-4">
-                {currentAddress}
+          {/* Search Location Card */}
+          <View
+            style={{
+              backgroundColor: "#1c1c20",
+              borderRadius: 20,
+              padding: 16,
+              marginBottom: 16,
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.06)",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 10 }}>
+              <Ionicons name="search" size={15} color="#34d399" />
+              <Text
+                style={{
+                  color: "#cbd5e1",
+                  fontSize: 12,
+                  fontWeight: "700",
+                  marginLeft: 8,
+                  letterSpacing: 0.5,
+                  textTransform: "uppercase",
+                }}
+              >
+                Search Place / Address
               </Text>
             </View>
-          ) : null}
 
-          {/* Search place / address */}
-          <View className="mb-5">
-            <View className="flex-row items-center mb-1.5">
-              <Search size={13} color="#60a5fa" />
-              <Text className="text-gray-300 text-xs font-semibold ml-1.5 uppercase tracking-wider">
-                Search Place or Address
-              </Text>
-            </View>
-            <View className="flex-row items-center bg-white/10 rounded-xl overflow-hidden border border-white/10">
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                backgroundColor: "rgba(255,255,255,0.06)",
+                borderRadius: 14,
+                overflow: "hidden",
+                borderWidth: 1,
+                borderColor: "rgba(255,255,255,0.1)",
+              }}
+            >
               <TextInput
-                className="flex-1 text-white text-sm px-4 py-3"
-                placeholder="Enter city, landmark, or street..."
+                style={{
+                  flex: 1,
+                  color: "#ffffff",
+                  fontSize: 14,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                }}
+                placeholder="Search city, landmark, or street..."
                 placeholderTextColor="#64748b"
                 value={searchQuery}
                 onChangeText={setSearchQuery}
@@ -170,27 +288,104 @@ export function LocationEditor({
               <TouchableOpacity
                 onPress={handleSearch}
                 disabled={isSearching}
-                className="px-4 py-3 bg-blue-600/30"
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 12,
+                  backgroundColor: "#2563eb",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
               >
                 {isSearching ? (
-                  <ActivityIndicator size="small" color="#60a5fa" />
+                  <ActivityIndicator size="small" color="#ffffff" />
                 ) : (
-                  <Text className="text-blue-400 text-xs font-bold">Search</Text>
+                  <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "700" }}>Search</Text>
                 )}
               </TouchableOpacity>
             </View>
+
+            {/* Current Detected Address */}
+            {currentAddress ? (
+              <View
+                style={{
+                  marginTop: 12,
+                  padding: 12,
+                  backgroundColor: "rgba(255,255,255,0.04)",
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: "rgba(255,255,255,0.06)",
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
+                  <Ionicons name="navigate" size={12} color="#34d399" />
+                  <Text
+                    style={{
+                      color: "#94a3b8",
+                      fontSize: 11,
+                      fontWeight: "600",
+                      marginLeft: 6,
+                    }}
+                  >
+                    Current Detected Location:
+                  </Text>
+                </View>
+                <Text
+                  style={{
+                    color: "#f1f5f9",
+                    fontSize: 12,
+                    lineHeight: 16,
+                  }}
+                >
+                  {currentAddress}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
-          {/* Manual Latitude & Longitude inputs */}
-          <View className="mb-5">
-            <Text className="text-gray-300 text-xs font-semibold mb-1.5 uppercase tracking-wider">
-              Exact Coordinates
-            </Text>
-            <View className="flex-row gap-3">
-              <View className="flex-1">
-                <Text className="text-gray-400 text-[10px] mb-1">Latitude</Text>
+          {/* Coordinates Card */}
+          <View
+            style={{
+              backgroundColor: "#1c1c20",
+              borderRadius: 20,
+              padding: 16,
+              marginBottom: 16,
+              borderWidth: 1,
+              borderColor: "rgba(255,255,255,0.06)",
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
+              <Ionicons name="location" size={15} color="#ea4335" />
+              <Text
+                style={{
+                  color: "#cbd5e1",
+                  fontSize: 12,
+                  fontWeight: "700",
+                  marginLeft: 8,
+                  letterSpacing: 0.5,
+                  textTransform: "uppercase",
+                }}
+              >
+                Exact Coordinates
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: "#94a3b8", fontSize: 11, marginBottom: 6, fontWeight: "600" }}>
+                  Latitude
+                </Text>
                 <TextInput
-                  className="bg-white/10 rounded-xl text-white text-sm px-3.5 py-3 border border-white/10"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.06)",
+                    borderRadius: 12,
+                    color: "#ffffff",
+                    fontSize: 14,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.1)",
+                    fontFamily: "System",
+                  }}
                   placeholder="e.g. 28.6139"
                   placeholderTextColor="#64748b"
                   value={latitude}
@@ -198,10 +393,23 @@ export function LocationEditor({
                   keyboardType="numeric"
                 />
               </View>
-              <View className="flex-1">
-                <Text className="text-gray-400 text-[10px] mb-1">Longitude</Text>
+
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: "#94a3b8", fontSize: 11, marginBottom: 6, fontWeight: "600" }}>
+                  Longitude
+                </Text>
                 <TextInput
-                  className="bg-white/10 rounded-xl text-white text-sm px-3.5 py-3 border border-white/10"
+                  style={{
+                    backgroundColor: "rgba(255,255,255,0.06)",
+                    borderRadius: 12,
+                    color: "#ffffff",
+                    fontSize: 14,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    borderWidth: 1,
+                    borderColor: "rgba(255,255,255,0.1)",
+                    fontFamily: "System",
+                  }}
                   placeholder="e.g. 77.2090"
                   placeholderTextColor="#64748b"
                   value={longitude}
@@ -214,33 +422,63 @@ export function LocationEditor({
 
           {/* Search error feedback */}
           {searchError ? (
-            <View className="bg-red-500/15 rounded-xl p-3 mb-5 border border-red-500/20">
-              <Text className="text-red-300 text-xs">{searchError}</Text>
+            <View
+              style={{
+                backgroundColor: "rgba(239,68,68,0.15)",
+                borderRadius: 12,
+                padding: 12,
+                marginBottom: 16,
+                borderWidth: 1,
+                borderColor: "rgba(239,68,68,0.25)",
+              }}
+            >
+              <Text style={{ color: "#fca5a5", fontSize: 12 }}>{searchError}</Text>
             </View>
           ) : null}
 
-          {/* Quick button: Re-sync to live GPS */}
+          {/* Sync Live GPS Button */}
           <TouchableOpacity
-            className="flex-row items-center justify-center bg-white/10 rounded-xl py-3.5 mb-4 border border-white/10 active:opacity-80"
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: "rgba(59,130,246,0.12)",
+              borderRadius: 16,
+              paddingVertical: 14,
+              marginBottom: 16,
+              borderWidth: 1,
+              borderColor: "rgba(59,130,246,0.3)",
+            }}
             onPress={() => {
               onUseCurrentLocation();
               onClose();
             }}
             activeOpacity={0.7}
           >
-            <Navigation size={16} color="#60a5fa" />
-            <Text className="text-blue-400 font-semibold text-sm ml-2">
-              Sync Live GPS Location
+            <Ionicons name="navigate" size={17} color="#60a5fa" />
+            <Text style={{ color: "#60a5fa", fontWeight: "700", fontSize: 14, marginLeft: 8 }}>
+              Sync to Live Device GPS
             </Text>
           </TouchableOpacity>
 
-          {/* Save button */}
+          {/* Apply Button */}
           <TouchableOpacity
-            className="bg-blue-600 rounded-xl py-4 items-center justify-center shadow-lg active:opacity-90"
+            style={{
+              backgroundColor: "#2563eb",
+              borderRadius: 18,
+              paddingVertical: 15,
+              alignItems: "center",
+              justifyContent: "center",
+              shadowColor: "#2563eb",
+              shadowOffset: { width: 0, height: 4 },
+              shadowOpacity: 0.3,
+              shadowRadius: 8,
+              elevation: 4,
+            }}
             onPress={handleSave}
             activeOpacity={0.8}
           >
-            <Text className="text-white font-bold text-sm tracking-wide">
+            <Text style={{ color: "#ffffff", fontWeight: "700", fontSize: 15 }}>
               Apply Geotag
             </Text>
           </TouchableOpacity>

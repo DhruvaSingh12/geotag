@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import * as Location from "expo-location";
 import { GeoLocation, LocationState } from "@/types";
-import { reverseGeocode } from "@/utils/geocoding";
+import { reverseGeocodeDetails } from "@/utils/geocoding";
 
 /**
  * Hook for real-time location tracking with reverse geocoding and custom note
@@ -10,6 +10,7 @@ export function useLocation() {
   const [state, setState] = useState<LocationState>({
     location: null,
     address: null,
+    addressDetails: null,
     note: "",
     isLoading: true,
     error: null,
@@ -54,13 +55,14 @@ export function useLocation() {
           speed: initialLocation.coords.speed,
         };
 
-        const address = await reverseGeocode(geo.latitude, geo.longitude);
+        const details = await reverseGeocodeDetails(geo.latitude, geo.longitude);
         if (!mounted) return;
 
         setState((prev: LocationState) => ({
           ...prev,
           location: geo,
-          address,
+          address: details ? details.fullAddress : null,
+          addressDetails: details,
           isLoading: false,
           error: null,
         }));
@@ -99,12 +101,13 @@ export function useLocation() {
               };
 
               // Schedule reverse geocode asynchronously
-              reverseGeocode(updatedGeo.latitude, updatedGeo.longitude).then(
-                (newAddress) => {
+              reverseGeocodeDetails(updatedGeo.latitude, updatedGeo.longitude).then(
+                (newDetails) => {
                   if (mounted) {
                     setState((current: LocationState) => ({
                       ...current,
-                      address: newAddress,
+                      address: newDetails ? newDetails.fullAddress : current.address,
+                      addressDetails: newDetails ?? current.addressDetails,
                     }));
                   }
                 }
@@ -157,12 +160,13 @@ export function useLocation() {
         speed: location.coords.speed,
       };
 
-      const address = await reverseGeocode(geo.latitude, geo.longitude);
+      const details = await reverseGeocodeDetails(geo.latitude, geo.longitude);
 
       setState((prev: LocationState) => ({
         ...prev,
         location: geo,
-        address,
+        address: details ? details.fullAddress : null,
+        addressDetails: details,
         isLoading: false,
         error: null,
       }));
@@ -193,12 +197,13 @@ export function useLocation() {
         speed: null,
       };
 
-      const address = await reverseGeocode(latitude, longitude);
+      const details = await reverseGeocodeDetails(latitude, longitude);
 
       setState((prev: LocationState) => ({
         ...prev,
         location: geo,
-        address,
+        address: details ? details.fullAddress : null,
+        addressDetails: details,
         note: note !== undefined ? note : prev.note,
         isLoading: false,
         error: null,

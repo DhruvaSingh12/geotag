@@ -1,11 +1,55 @@
-import * as FileSystem from "expo-file-system";
+import { File } from "expo-file-system";
+import * as LegacyFileSystem from "expo-file-system/legacy";
 import piexif from "piexifjs";
 import { GeoLocation } from "@/types";
 
 /**
+ * Base64 characters lookup table
+ */
+const BASE64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+
+/**
+ * Convert base64 string to a true binary Uint8Array
+ */
+function base64ToUint8Array(base64: string): Uint8Array {
+  if (typeof globalThis.atob === "function") {
+    const binaryString = globalThis.atob(base64);
+    const len = binaryString.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  // Pure JavaScript fallback for environments without atob
+  const cleaned = base64.replace(/[^A-Za-z0-9+/=]/g, "");
+  let bufferLength = cleaned.length * 0.75;
+  if (cleaned.endsWith("==")) bufferLength -= 2;
+  else if (cleaned.endsWith("=")) bufferLength -= 1;
+  const bytes = new Uint8Array(bufferLength);
+  let p = 0;
+  for (let i = 0; i < cleaned.length; i += 4) {
+    const enc1 = BASE64_CHARS.indexOf(cleaned.charAt(i));
+    const enc2 = BASE64_CHARS.indexOf(cleaned.charAt(i + 1));
+    const enc3 = BASE64_CHARS.indexOf(cleaned.charAt(i + 2));
+    const enc4 = BASE64_CHARS.indexOf(cleaned.charAt(i + 3));
+    const chr1 = (enc1 << 2) | (enc2 >> 4);
+    const chr2 = ((enc2 & 15) << 4) | (enc3 >> 2);
+    const chr3 = ((enc3 & 3) << 6) | enc4;
+    bytes[p++] = chr1;
+    if (enc3 !== 64 && p < bufferLength) bytes[p++] = chr2;
+    if (enc4 !== 64 && p < bufferLength) bytes[p++] = chr3;
+  }
+  return bytes;
+}
+
+/**
  * Convert decimal degrees to EXIF-compatible rational values [degrees, minutes, seconds]
  */
-function decimalToDMSRational(decimal: number): [[number, number], [number, number], [number, number]] {
+function decimalToDMSRational(
+  decimal: number
+): [[number, number], [number, number], [number, number]] {
   const absolute = Math.abs(decimal);
   const degrees = Math.floor(absolute);
   const minutesFloat = (absolute - degrees) * 60;
@@ -20,8 +64,53 @@ function decimalToDMSRational(decimal: number): [[number, number], [number, numb
 }
 
 /**
+ * Read image file content as base64 string using legacy or modern FileSystem API
+ */
+async function readImageAsBase64(uri: string): Promise<string> {
+  try {
+    return await LegacyFileSystem.readAsStringAsync(uri, {
+      encoding: LegacyFileSystem.EncodingType.Base64,
+    });
+  } catch (legacyErr) {
+    try {
+      const file = new File(uri);
+      if (file && typeof file.base64 === "function") {
+        const base64 = await file.base64();
+        if (base64) return base64;
+      }
+    } catch {
+      // ignore
+    }
+    throw legacyErr;
+  }
+}
+
+/**
+ * Write binary bytes back to image file using Base64 encoding
+ */
+async function writeImageBinary(uri: string, newBase64: string): Promise<void> {
+  try {
+    await LegacyFileSystem.writeAsStringAsync(uri, newBase64, {
+      encoding: LegacyFileSystem.EncodingType.Base64,
+    });
+  } catch (legacyErr) {
+    try {
+      const file = new File(uri);
+      const binaryBytes = base64ToUint8Array(newBase64);
+      if (file && typeof file.write === "function") {
+        await file.write(binaryBytes);
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    throw legacyErr;
+  }
+}
+
+/**
  * Embed GPS EXIF metadata into a JPEG image file.
- * Reads the file, inserts GPS EXIF data, and writes it back.
+ * Reads the file, inserts GPS EXIF data, and writes it back as binary JPEG bytes.
  *
  * @param uri - The file URI of the JPEG image
  * @param location - The GPS coordinates to embed
@@ -33,9 +122,7 @@ export async function embedGpsExif(
 ): Promise<string> {
   try {
     // Read the image file as base64
-    const base64 = await FileSystem.readAsStringAsync(uri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
+    const base64 = await readImageAsBase64(uri);
 
     const dataUri = `data:image/jpeg;base64,${base64}`;
 
@@ -44,6 +131,10 @@ export async function embedGpsExif(
     try {
       exifObj = piexif.load(dataUri);
     } catch {
+      exifObj = { "0th": {}, Exif: {}, GPS: {}, "1st": {} };
+    }
+
+    if (!exifObj || typeof exifObj !== "object") {
       exifObj = { "0th": {}, Exif: {}, GPS: {}, "1st": {} };
     }
 
@@ -91,14 +182,13 @@ export async function embedGpsExif(
     // Extract the new base64 data (remove the data URI prefix)
     const newBase64 = newDataUri.replace(/^data:image\/jpeg;base64,/, "");
 
-    // Write the geotagged image back
-    await FileSystem.writeAsStringAsync(uri, newBase64, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
+    // Write binary bytes back to disk (NOT text!)
+    await writeImageBinary(uri, newBase64);
 
     return uri;
   } catch (error) {
     console.error("Failed to embed GPS EXIF:", error);
-    throw error;
+    // Even if embedding fails, do not throw so the captured photo is preserved
+    return uri;
   }
 }

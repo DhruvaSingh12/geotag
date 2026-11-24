@@ -1,10 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
-import {
-  Camera as CameraIcon,
-  AlertTriangle,
-  MapPin,
-} from "lucide-react-native";
+import { Ionicons } from "@expo/vector-icons";
 
 interface PermissionsGateProps {
   cameraPermission: boolean | null;
@@ -38,7 +34,7 @@ export function PermissionsGate({
 
   return (
     <View className="flex-1 bg-black items-center justify-center px-8">
-      <AlertTriangle size={48} color="#f59e0b" />
+      <Ionicons name="warning" size={48} color="#f59e0b" />
       <Text className="text-white text-xl font-bold mt-6 text-center">
         Permissions Required
       </Text>
@@ -50,11 +46,11 @@ export function PermissionsGate({
       <View className="w-full mt-8 gap-4">
         {!cameraPermission && (
           <TouchableOpacity
-            className="flex-row items-center bg-white/10 rounded-2xl px-5 py-4"
+            className="flex-row items-center bg-white/10 rounded-2xl px-5 py-4 active:scale-95"
             onPress={onRequestCamera}
             activeOpacity={0.7}
           >
-            <CameraIcon size={24} color="#fff" />
+            <Ionicons name="camera" size={24} color="#fff" />
             <View className="ml-4 flex-1">
               <Text className="text-white font-semibold text-base">
                 Camera Access
@@ -69,11 +65,11 @@ export function PermissionsGate({
 
         {!locationPermission && (
           <TouchableOpacity
-            className="flex-row items-center bg-white/10 rounded-2xl px-5 py-4"
+            className="flex-row items-center bg-white/10 rounded-2xl px-5 py-4 active:scale-95"
             onPress={onRequestLocation}
             activeOpacity={0.7}
           >
-            <MapPin size={24} color="#fff" />
+            <Ionicons name="location" size={24} color="#fff" />
             <View className="ml-4 flex-1">
               <Text className="text-white font-semibold text-base">
                 Location Access

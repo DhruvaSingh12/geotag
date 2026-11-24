@@ -1,6 +1,6 @@
 # GeoTag Camera
 
-1. Camera-First Experience
+### 1. Camera-First Experience
 
 - Opens directly to the full-bleed camera viewfinder by default (just like the stock camera app).
 - Standard camera controls: shutter button, flip camera (front/back), flash toggle (`off`/`on`/`auto`), and rule-of-thirds grid.

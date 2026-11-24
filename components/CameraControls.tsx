@@ -6,144 +6,127 @@ import {
   ActivityIndicator,
   Image,
 } from "react-native";
-import {
-  Zap,
-  ZapOff,
-  SwitchCamera,
-  Grid3X3,
-  Image as ImageIcon,
-  Tag,
-} from "lucide-react-native";
-import { FlashMode, CameraFacing } from "@/types";
+import { Ionicons } from "@expo/vector-icons";
 
 interface CameraControlsProps {
-  flashMode: FlashMode;
-  facing: CameraFacing;
-  showGrid: boolean;
   isCapturing: boolean;
+  zoom?: number;
+  onSetZoom?: (zoom: number) => void;
   onCapture: () => void;
   onFlipCamera: () => void;
-  onToggleFlash: () => void;
-  onToggleGrid: () => void;
   onOpenLastPhoto: () => void;
-  onPickExisting: () => void;
-  onOpenNoteEditor: () => void;
   lastPhotoUri?: string | null;
 }
 
 export function CameraControls({
-  flashMode,
-  showGrid,
   isCapturing,
+  zoom = 0,
+  onSetZoom,
   onCapture,
   onFlipCamera,
-  onToggleFlash,
-  onToggleGrid,
   onOpenLastPhoto,
-  onPickExisting,
-  onOpenNoteEditor,
   lastPhotoUri,
 }: CameraControlsProps) {
   return (
     <View className="w-full">
-      {/* Top right quick controls */}
-      <View className="absolute top-2 right-4 z-20 flex-row items-center gap-2.5">
-        {/* Flash Mode Toggle */}
+      {/* Samsung-style Lens / Zoom Selector: [ 1x ] [ 2x ] [ 4x ] */}
+      {onSetZoom && (
+        <View className="flex-row items-center justify-center mb-2">
+          <View className="flex-row items-center bg-black/60 backdrop-blur-md rounded-full px-1.5 py-1 border border-white/15 shadow-lg gap-1">
+            <TouchableOpacity
+              className={`px-3 py-1 rounded-full items-center justify-center ${
+                zoom === 0 ? "bg-white/25" : "bg-transparent"
+              }`}
+              onPress={() => onSetZoom(0)}
+              activeOpacity={0.7}
+            >
+              <Text
+                className={`text-xs font-bold ${
+                  zoom === 0 ? "text-yellow-400" : "text-white/80"
+                }`}
+              >
+                1x
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              className={`px-3 py-1 rounded-full items-center justify-center ${
+                zoom > 0 && zoom <= 0.2 ? "bg-white/25" : "bg-transparent"
+              }`}
+              onPress={() => onSetZoom(0.15)}
+              activeOpacity={0.7}
+            >
+              <Text
+                className={`text-xs font-bold ${
+                  zoom > 0 && zoom <= 0.2 ? "text-yellow-400" : "text-white/80"
+                }`}
+              >
+                2x
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              className={`px-3 py-1 rounded-full items-center justify-center ${
+                zoom > 0.2 ? "bg-white/25" : "bg-transparent"
+              }`}
+              onPress={() => onSetZoom(0.35)}
+              activeOpacity={0.7}
+            >
+              <Text
+                className={`text-xs font-bold ${
+                  zoom > 0.2 ? "text-yellow-400" : "text-white/80"
+                }`}
+              >
+                4x
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* Clean Stock Camera Bottom Controls: Thumbnail (Left), Shutter (Center), Flip (Right) */}
+      <View className="w-full pb-9 pt-1 px-8 flex-row items-center justify-between">
+        {/* BOTTOM LEFT: Gallery / Last Photo Thumbnail */}
         <TouchableOpacity
-          className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md items-center justify-center border border-white/10"
-          onPress={onToggleFlash}
+          className="w-14 h-14 rounded-2xl bg-black/40 backdrop-blur-md overflow-hidden border-2 border-white/30 items-center justify-center active:scale-95 shadow-md"
+          onPress={onOpenLastPhoto}
           activeOpacity={0.7}
         >
-          {flashMode === "off" ? (
-            <ZapOff size={18} color="#cbd5e1" />
-          ) : (
-            <Zap
-              size={18}
-              color={flashMode === "auto" ? "#fbbf24" : "#ffffff"}
-              fill={flashMode === "on" ? "#ffffff" : "none"}
+          {lastPhotoUri ? (
+            <Image
+              source={{ uri: lastPhotoUri }}
+              style={{ width: "100%", height: "100%" }}
+              resizeMode="cover"
             />
+          ) : (
+            <View className="w-full h-full items-center justify-center bg-white/10">
+              <Ionicons name="images-outline" size={22} color="#cbd5e1" />
+            </View>
           )}
         </TouchableOpacity>
 
-        {/* Grid Toggle */}
+        {/* BOTTOM CENTER: Main Shutter Button */}
         <TouchableOpacity
-          className={`w-10 h-10 rounded-full ${
-            showGrid ? "bg-blue-600/60" : "bg-black/50"
-          } backdrop-blur-md items-center justify-center border border-white/10`}
-          onPress={onToggleGrid}
-          activeOpacity={0.7}
+          className="w-20 h-20 rounded-full border-[4px] border-white items-center justify-center active:scale-95 shadow-xl"
+          onPress={onCapture}
+          disabled={isCapturing}
+          activeOpacity={0.8}
         >
-          <Grid3X3 size={18} color={showGrid ? "#ffffff" : "#94a3b8"} />
+          {isCapturing ? (
+            <ActivityIndicator size="small" color="#ffffff" />
+          ) : (
+            <View className="w-[66px] h-[66px] rounded-full bg-white shadow-md" />
+          )}
         </TouchableOpacity>
 
-        {/* Edit Tag / Note Quick Button */}
+        {/* BOTTOM RIGHT: Flip Camera */}
         <TouchableOpacity
-          className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md items-center justify-center border border-white/10"
-          onPress={onOpenNoteEditor}
+          className="w-14 h-14 rounded-full bg-black/40 backdrop-blur-md items-center justify-center border border-white/20 active:scale-95 shadow-md"
+          onPress={onFlipCamera}
           activeOpacity={0.7}
         >
-          <Tag size={18} color="#94a3b8" />
+          <Ionicons name="camera-reverse-outline" size={26} color="#ffffff" />
         </TouchableOpacity>
-      </View>
-
-      {/* Bottom controls panel */}
-      <View className="w-full pb-8 pt-4 px-8">
-        {/* Quick action pill: Geotag existing photo */}
-        <TouchableOpacity
-          className="self-center mb-6 px-4 py-2 rounded-full bg-black/50 backdrop-blur-md border border-white/10 flex-row items-center"
-          onPress={onPickExisting}
-          activeOpacity={0.7}
-        >
-          <ImageIcon size={14} color="#60a5fa" />
-          <Text className="text-gray-200 text-xs ml-2 font-medium">
-            Geotag Existing Photo
-          </Text>
-        </TouchableOpacity>
-
-        {/* Main 3-Button Shutter Row */}
-        <View className="flex-row items-center justify-between">
-          {/* BOTTOM LEFT: Camera Flip */}
-          <TouchableOpacity
-            className="w-14 h-14 rounded-full bg-black/40 backdrop-blur-md items-center justify-center border border-white/20 active:scale-95"
-            onPress={onFlipCamera}
-            activeOpacity={0.7}
-          >
-            <SwitchCamera size={24} color="#ffffff" />
-          </TouchableOpacity>
-
-          {/* BOTTOM CENTER: Shutter Button */}
-          <TouchableOpacity
-            className="w-20 h-20 rounded-full border-[4px] border-white items-center justify-center active:scale-95 shadow-lg"
-            onPress={onCapture}
-            disabled={isCapturing}
-            activeOpacity={0.8}
-          >
-            {isCapturing ? (
-              <ActivityIndicator size="small" color="#ffffff" />
-            ) : (
-              <View className="w-[66px] h-[66px] rounded-full bg-white shadow-md" />
-            )}
-          </TouchableOpacity>
-
-          {/* BOTTOM RIGHT: Display of the last clicked image */}
-          <TouchableOpacity
-            className="w-14 h-14 rounded-2xl bg-black/40 backdrop-blur-md overflow-hidden border-2 border-white/40 items-center justify-center active:scale-95"
-            onPress={onOpenLastPhoto}
-            activeOpacity={0.7}
-          >
-            {lastPhotoUri ? (
-              <Image
-                source={{ uri: lastPhotoUri }}
-                className="w-full h-full"
-                resizeMode="cover"
-              />
-            ) : (
-              <View className="w-full h-full items-center justify-center bg-white/10">
-                <ImageIcon size={22} color="#94a3b8" />
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
       </View>
     </View>
   );
