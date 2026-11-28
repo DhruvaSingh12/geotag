@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useCallback } from "react";
 import { StyleSheet, Dimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -23,6 +23,8 @@ export function ZoomableImage({
   onSingleTap,
   onZoomChange,
 }: ZoomableImageProps) {
+  const [isZoomed, setIsZoomed] = useState(false);
+
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -30,24 +32,28 @@ export function ZoomableImage({
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
 
-  const notifyZoom = (isZoomed: boolean) => {
-    if (onZoomChange) {
-      onZoomChange(isZoomed);
-    }
-  };
+  const notifyZoom = useCallback(
+    (zoomed: boolean) => {
+      setIsZoomed(zoomed);
+      if (onZoomChange) {
+        onZoomChange(zoomed);
+      }
+    },
+    [onZoomChange]
+  );
 
-  const handleSingleTap = () => {
+  const handleSingleTap = useCallback(() => {
     if (onSingleTap) {
       onSingleTap();
     }
-  };
+  }, [onSingleTap]);
 
   const resetZoom = () => {
     "worklet";
-    scale.value = withTiming(1, { duration: 250 });
+    scale.value = withTiming(1, { duration: 220 });
     savedScale.value = 1;
-    translateX.value = withTiming(0, { duration: 250 });
-    translateY.value = withTiming(0, { duration: 250 });
+    translateX.value = withTiming(0, { duration: 220 });
+    translateY.value = withTiming(0, { duration: 220 });
     savedTranslateX.value = 0;
     savedTranslateY.value = 0;
     runOnJS(notifyZoom)(false);
@@ -62,14 +68,19 @@ export function ZoomableImage({
         resetZoom();
       } else {
         const targetScale = 2.5;
-        scale.value = withTiming(targetScale, { duration: 250 });
+        scale.value = withTiming(targetScale, { duration: 220 });
         savedScale.value = targetScale;
 
-        // Center zoom near tap position
-        const focusX = (SCREEN_WIDTH / 2 - e.x) * (targetScale - 1);
-        const focusY = (SCREEN_HEIGHT / 2 - e.y) * (targetScale - 1);
-        translateX.value = withTiming(focusX, { duration: 250 });
-        translateY.value = withTiming(focusY, { duration: 250 });
+        // Center zoom near tap position, clamped to bounds
+        const maxTranslateX = (SCREEN_WIDTH * (targetScale - 1)) / 2;
+        const maxTranslateY = (SCREEN_HEIGHT * (targetScale - 1)) / 2;
+        const rawX = (SCREEN_WIDTH / 2 - e.x) * (targetScale - 1);
+        const rawY = (SCREEN_HEIGHT / 2 - e.y) * (targetScale - 1);
+        const focusX = Math.min(Math.max(rawX, -maxTranslateX), maxTranslateX);
+        const focusY = Math.min(Math.max(rawY, -maxTranslateY), maxTranslateY);
+
+        translateX.value = withTiming(focusX, { duration: 220 });
+        translateY.value = withTiming(focusY, { duration: 220 });
         savedTranslateX.value = focusX;
         savedTranslateY.value = focusY;
         runOnJS(notifyZoom)(true);
@@ -83,7 +94,7 @@ export function ZoomableImage({
       runOnJS(handleSingleTap)();
     });
 
-  // Pinch to zoom in/out
+  // Pinch to zoom in/out (2 fingers)
   const pinchGesture = Gesture.Pinch()
     .onStart(() => {
       savedScale.value = scale.value;
@@ -98,15 +109,16 @@ export function ZoomableImage({
       }
     })
     .onEnd(() => {
-      if (scale.value < 1.05) {
+      if (scale.value <= 1.05) {
         resetZoom();
       } else {
         savedScale.value = scale.value;
       }
     });
 
-  // Pan to explore zoomed image
+  // Pan to explore zoomed image 
   const panGesture = Gesture.Pan()
+    .enabled(isZoomed)
     .averageTouches(true)
     .onStart(() => {
       savedTranslateX.value = translateX.value;

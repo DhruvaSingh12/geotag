@@ -35,14 +35,14 @@ export function CameraControls({
           <View className="flex-row items-center bg-black/60 backdrop-blur-md rounded-full px-1.5 py-1 border border-white/15 shadow-lg gap-1">
             <TouchableOpacity
               className={`px-3 py-1 rounded-full items-center justify-center ${
-                zoom === 0 ? "bg-white/25" : "bg-transparent"
+                zoom < 0.12 ? "bg-white/25" : "bg-transparent"
               }`}
               onPress={() => onSetZoom(0)}
               activeOpacity={0.7}
             >
               <Text
                 className={`text-xs font-bold ${
-                  zoom === 0 ? "text-yellow-400" : "text-white/80"
+                  zoom < 0.12 ? "text-yellow-400" : "text-white/80"
                 }`}
               >
                 1x
@@ -51,14 +51,14 @@ export function CameraControls({
 
             <TouchableOpacity
               className={`px-3 py-1 rounded-full items-center justify-center ${
-                zoom > 0 && zoom <= 0.2 ? "bg-white/25" : "bg-transparent"
+                zoom >= 0.12 && zoom < 0.45 ? "bg-white/25" : "bg-transparent"
               }`}
-              onPress={() => onSetZoom(0.15)}
+              onPress={() => onSetZoom(0.25)}
               activeOpacity={0.7}
             >
               <Text
                 className={`text-xs font-bold ${
-                  zoom > 0 && zoom <= 0.2 ? "text-yellow-400" : "text-white/80"
+                  zoom >= 0.12 && zoom < 0.45 ? "text-yellow-400" : "text-white/80"
                 }`}
               >
                 2x
@@ -67,14 +67,14 @@ export function CameraControls({
 
             <TouchableOpacity
               className={`px-3 py-1 rounded-full items-center justify-center ${
-                zoom > 0.2 ? "bg-white/25" : "bg-transparent"
+                zoom >= 0.45 ? "bg-white/25" : "bg-transparent"
               }`}
-              onPress={() => onSetZoom(0.35)}
+              onPress={() => onSetZoom(0.6)}
               activeOpacity={0.7}
             >
               <Text
                 className={`text-xs font-bold ${
-                  zoom > 0.2 ? "text-yellow-400" : "text-white/80"
+                  zoom >= 0.45 ? "text-yellow-400" : "text-white/80"
                 }`}
               >
                 4x

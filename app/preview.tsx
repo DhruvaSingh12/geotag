@@ -336,6 +336,7 @@ export default function PreviewScreen() {
     const index = Math.round(x / SCREEN_WIDTH);
     if (index >= 0 && index < displayPhotos.length && index !== activeIndex) {
       setActiveIndex(index);
+      setIsCurrentPhotoZoomed(false);
     }
   };
 

@@ -67,6 +67,39 @@ export default function CameraScreen() {
   >([]);
   const [selectedResolutionIndex, setSelectedResolutionIndex] = useState(0);
   const [selectedPictureSize, setSelectedPictureSize] = useState<string | undefined>(undefined);
+  const hasInitializedSizes = useRef(false);
+  const zoomAnimRef = useRef<number | null>(null);
+
+  // Smoothly animate zoom when clicking 1x / 2x / 4x presets
+  const animateZoomTo = useCallback(
+    (targetZoom: number) => {
+      if (zoomAnimRef.current) {
+        cancelAnimationFrame(zoomAnimRef.current);
+      }
+      const startZoom = zoom;
+      const startTime = Date.now();
+      const duration = 180;
+
+      const step = () => {
+        const elapsed = Date.now() - startTime;
+        const t = Math.min(elapsed / duration, 1);
+        // Ease out cubic
+        const eased = 1 - Math.pow(1 - t, 3);
+        const current = startZoom + (targetZoom - startZoom) * eased;
+        setZoom(current);
+
+        if (t < 1) {
+          zoomAnimRef.current = requestAnimationFrame(step);
+        } else {
+          setZoom(targetZoom);
+          zoomAnimRef.current = null;
+        }
+      };
+
+      zoomAnimRef.current = requestAnimationFrame(step);
+    },
+    [zoom]
+  );
 
   // Pinch-to-zoom on camera viewfinder
   const savedZoom = useSharedValue(0);
@@ -76,18 +109,19 @@ export default function CameraScreen() {
     })
     .onUpdate((e) => {
       const newZoom = Math.min(
-        Math.max(savedZoom.value + (e.scale - 1) * 0.4, 0),
+        Math.max(savedZoom.value + (e.scale - 1) * 0.45, 0),
         1
       );
       runOnJS(setZoom)(newZoom);
     });
 
-  // Query device available camera picture sizes (picks 50MP or 12MP over 2MP)
+  // Query device available camera picture sizes once per camera facing
   const handleCameraReady = useCallback(async () => {
-    if (!cameraRef.current) return;
+    if (!cameraRef.current || hasInitializedSizes.current) return;
     try {
       const sizes = await cameraRef.current.getAvailablePictureSizesAsync();
       if (sizes && sizes.length > 0) {
+        hasInitializedSizes.current = true;
         const parsed = sizes
           .map((s) => {
             const [w, h] = s.split("x").map(Number);
@@ -100,17 +134,17 @@ export default function CameraScreen() {
 
         const resOptions: { label: string; size: string; mp: number }[] = [];
 
-        // 1. Highest available resolution (e.g. 50MP / 48MP)
+        // 1. Highest available resolution (e.g. 50MP, 48MP, 12MP)
         if (parsed[0]) {
           const topMp = Math.round(parsed[0].mp);
           resOptions.push({
-            label: topMp >= 40 ? "50MP" : topMp >= 20 ? `${topMp}MP` : "MAX",
+            label: topMp >= 40 ? "50MP" : `${Math.max(1, topMp)}MP`,
             size: parsed[0].size,
             mp: parsed[0].mp,
           });
         }
 
-        // 2. Standard 12MP resolution (between 10MP and 16MP)
+        // 2. Standard 12MP resolution (if top was >= 20MP)
         const twelveMp = parsed.find(
           (p) => p.mp >= 10 && p.mp <= 16 && p.size !== parsed[0]?.size
         );
@@ -122,18 +156,21 @@ export default function CameraScreen() {
           });
         }
 
-        // 3. Fallback resolution if device doesn't have 12MP
-        if (resOptions.length < 2 && parsed[1]) {
+        // 3. Lower / 16:9 HD option if distinct MP
+        const lowerOpt = parsed.find(
+          (p) => Math.round(p.mp) >= 2 && Math.round(p.mp) < Math.round(parsed[0]?.mp ?? 0) && p.size !== twelveMp?.size
+        );
+        if (lowerOpt && resOptions.length < 3) {
           resOptions.push({
-            label: `${Math.round(parsed[1].mp)}MP`,
-            size: parsed[1].size,
-            mp: parsed[1].mp,
+            label: `${Math.round(lowerOpt.mp)}MP`,
+            size: lowerOpt.size,
+            mp: lowerOpt.mp,
           });
         }
 
         setAvailableResolutions(resOptions);
 
-        // Always default to HIGHEST available resolution (e.g. 50MP or 12MP, never 2MP!)
+        // Default to HIGHEST available resolution
         if (parsed[0]) {
           setSelectedPictureSize(parsed[0].size);
           setSelectedResolutionIndex(0);
@@ -144,7 +181,7 @@ export default function CameraScreen() {
     }
   }, []);
 
-  // Cycle between 50MP, 12MP, etc.
+  // Cycle between available resolutions without onCameraReady resetting it
   const handleToggleResolution = useCallback(() => {
     if (availableResolutions.length <= 1) return;
     setSelectedResolutionIndex((prev) => {
@@ -169,6 +206,9 @@ export default function CameraScreen() {
 
   // Flip camera facing
   const handleFlipCamera = useCallback(() => {
+    hasInitializedSizes.current = false;
+    setSelectedPictureSize(undefined);
+    setZoom(0);
     setFacing((prev: CameraFacing) => (prev === "back" ? "front" : "back"));
   }, []);
 
@@ -359,29 +399,26 @@ export default function CameraScreen() {
   }
 
   return (
-    <View className="flex-1 bg-black">
-      {/* Fullscreen camera viewfinder with pinch-to-zoom gesture */}
-      <GestureDetector gesture={cameraPinchGesture}>
-        <View style={StyleSheet.absoluteFill}>
-          <CameraView
-            ref={cameraRef}
-            style={StyleSheet.absoluteFill}
-            facing={facing as CameraType}
-            flash={flash as ExpoFlashMode}
-            zoom={zoom}
-            pictureSize={selectedPictureSize}
-            onCameraReady={handleCameraReady}
-          />
-        </View>
-      </GestureDetector>
+    <GestureDetector gesture={cameraPinchGesture}>
+      <View className="flex-1 bg-black">
+        {/* Fullscreen camera viewfinder */}
+        <CameraView
+          ref={cameraRef}
+          style={StyleSheet.absoluteFill}
+          facing={facing as CameraType}
+          flash={flash as ExpoFlashMode}
+          zoom={zoom}
+          pictureSize={selectedPictureSize}
+          onCameraReady={handleCameraReady}
+        />
 
       {/* Floating Zoom Indicator Pill */}
-      {zoom > 0 && (
+      {zoom > 0.01 && (
         <View
           pointerEvents="none"
           style={{
             position: "absolute",
-            top: 75,
+            top: 84,
             alignSelf: "center",
             backgroundColor: "rgba(0,0,0,0.65)",
             paddingHorizontal: 12,
@@ -393,7 +430,7 @@ export default function CameraScreen() {
           }}
         >
           <Text style={{ color: "#facc15", fontSize: 12, fontWeight: "700" }}>
-            {(1 + zoom * 7).toFixed(1)}x
+            {(1 + zoom * 5).toFixed(1)}x
           </Text>
         </View>
       )}
@@ -588,7 +625,7 @@ export default function CameraScreen() {
         <CameraControls
           isCapturing={isCapturing}
           zoom={zoom}
-          onSetZoom={setZoom}
+          onSetZoom={animateZoomTo}
           onCapture={handleCapture}
           onFlipCamera={handleFlipCamera}
           onOpenLastPhoto={handleOpenLastPhoto}
@@ -618,6 +655,7 @@ export default function CameraScreen() {
           onClose={() => setShowLocationEditor(false)}
         />
       </Modal>
-    </View>
+      </View>
+    </GestureDetector>
   );
 }
