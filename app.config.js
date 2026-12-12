@@ -2,6 +2,7 @@ export default {
   expo: {
     name: "GeoTag",
     slug: "geotag",
+    owner: "dhruva12",
     version: "1.0.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
@@ -85,6 +86,11 @@ export default {
     ],
     experiments: {
       typedRoutes: true,
+    },
+    extra: {
+      eas: {
+        projectId: "4b97655f-3e52-4a8d-8228-fb3ca3f96928",
+      },
     },
   },
 };

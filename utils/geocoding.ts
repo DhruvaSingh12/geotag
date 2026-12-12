@@ -1,6 +1,15 @@
 import * as Location from "expo-location";
 import { AddressDetails } from "@/types";
 
+const REVERSE_GEOCODE_CACHE_MS = 10 * 60 * 1000;
+const EMPTY_RESULT_CACHE_MS = 30 * 1000;
+const REVERSE_GEOCODE_CACHE_LIMIT = 256;
+const reverseGeocodeCache = new Map<
+  string,
+  { expiresAt: number; value: AddressDetails | null }
+>();
+const pendingReverseGeocodes = new Map<string, Promise<AddressDetails | null>>();
+
 /**
  * Convert ISO country code (e.g. "IN", "US", "FR") to flag emoji
  */
@@ -59,6 +68,34 @@ export function getStreetMapTileUrl(
  * Reverse geocode coordinates to structured AddressDetails
  */
 export async function reverseGeocodeDetails(
+  latitude: number,
+  longitude: number
+): Promise<AddressDetails | null> {
+  // Four decimal places (~11 m) absorb GPS jitter while preserving useful street-level detail.
+  const key = `${latitude.toFixed(4)},${longitude.toFixed(4)}`;
+  const cached = reverseGeocodeCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const pending = pendingReverseGeocodes.get(key);
+  if (pending) return pending;
+
+  const request = fetchReverseGeocodeDetails(latitude, longitude);
+  pendingReverseGeocodes.set(key, request);
+  const result = await request;
+  pendingReverseGeocodes.delete(key);
+
+  reverseGeocodeCache.set(key, {
+    value: result,
+    expiresAt: Date.now() + (result ? REVERSE_GEOCODE_CACHE_MS : EMPTY_RESULT_CACHE_MS),
+  });
+  if (reverseGeocodeCache.size > REVERSE_GEOCODE_CACHE_LIMIT) {
+    const oldestKey = reverseGeocodeCache.keys().next().value;
+    if (oldestKey) reverseGeocodeCache.delete(oldestKey);
+  }
+  return result;
+}
+
+async function fetchReverseGeocodeDetails(
   latitude: number,
   longitude: number
 ): Promise<AddressDetails | null> {
@@ -155,5 +192,46 @@ export async function forwardGeocode(
   } catch (error) {
     console.warn("Forward geocoding failed:", error);
     return null;
+  }
+}
+
+export interface LocationSuggestion {
+  latitude: number;
+  longitude: number;
+  label: string;
+  detail: string;
+}
+
+/** Resolve multiple native geocoder matches for a location search. */
+export async function searchLocationSuggestions(
+  query: string
+): Promise<LocationSuggestion[]> {
+  try {
+    const results = await Location.geocodeAsync(query);
+    const unique = results.filter(
+      (result, index, all) =>
+        all.findIndex(
+          (candidate) =>
+            candidate.latitude === result.latitude &&
+            candidate.longitude === result.longitude
+        ) === index
+    );
+
+    return Promise.all(
+      unique.slice(0, 5).map(async ({ latitude, longitude }) => {
+        const address = await reverseGeocodeDetails(latitude, longitude);
+        return {
+          latitude,
+          longitude,
+          label: address?.titleWithoutFlag || address?.fullAddress || query,
+          detail:
+            address?.streetAddress ||
+            `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+        };
+      })
+    );
+  } catch (error) {
+    console.warn("Location suggestions failed:", error);
+    return [];
   }
 }

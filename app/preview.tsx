@@ -20,19 +20,23 @@ import * as MediaLibrary from "expo-media-library";
 import * as LegacyMediaLibrary from "expo-media-library/legacy";
 import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
+import { captureRef, releaseCapture } from "react-native-view-shot";
 
 import { useGeotagStorage } from "@/hooks/useGeotagStorage";
 import { GeotagOverlay } from "@/components/GeotagOverlay";
 import { LocationEditor } from "@/components/LocationEditor";
 import { ZoomableImage } from "@/components/ZoomableImage";
 import { embedGpsExif } from "@/utils/exif";
+import { deleteManagedPhoto, ensurePhotoInAppStorage } from "@/utils/photoFiles";
 import { reverseGeocodeDetails, getStreetMapTileUrl } from "@/utils/geocoding";
 import {
   formatGpsCoordinates,
+  generateId,
 } from "@/utils/formatters";
 import { GeoLocation, GeotaggedPhoto } from "@/types";
+import { setGalleryViewState } from "@/utils/galleryNavigation";
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 function formatDetailsDate(timestamp: number): string {
   const date = new Date(timestamp);
@@ -71,66 +75,47 @@ function formatDetailsDate(timestamp: number): string {
   return `${dayName}, ${dayNum} ${monthName} ${year} · ${hours}:${minutes} ${ampm}`;
 }
 
-function formatFilename(timestamp: number): string {
-  const d = new Date(timestamp);
-  const yyyy = d.getFullYear();
-  const mm = (d.getMonth() + 1).toString().padStart(2, "0");
-  const dd = d.getDate().toString().padStart(2, "0");
-  const hh = d.getHours().toString().padStart(2, "0");
-  const min = d.getMinutes().toString().padStart(2, "0");
-  const ss = d.getSeconds().toString().padStart(2, "0");
-  return `${yyyy}${mm}${dd}_${hh}${min}${ss}.jpg`;
-}
-
 export default function PreviewScreen() {
   const router = useRouter();
+  const activeSlideRef = useRef<React.ComponentRef<typeof View>>(null);
   const params = useLocalSearchParams<{
     photoId?: string;
     uri: string;
     needsLocation?: string;
+    timestamp?: string;
+    returnTab?: string;
+    returnAlbumId?: string;
   }>();
 
-  const { photos, updatePhoto, deletePhoto } = useGeotagStorage();
+  const { photos, updatePhoto, deletePhoto, savePhoto } = useGeotagStorage();
 
-  // Combine storage photos or temporary single photo if not yet in storage
+  // Put the selected photo first so FlatList always opens the exact tapped image.
   const displayPhotos = useMemo<GeotaggedPhoto[]>(() => {
-    if (photos.length > 0) return photos;
-    if (params.uri) {
-      return [
-        {
-          id: params.photoId || "temp",
-          uri: params.uri,
-          timestamp: Date.now(),
-          location: { latitude: 0, longitude: 0 },
-        },
-      ];
+    const selectedPhoto = photos.find(
+      (photo) =>
+        (params.photoId && photo.id === params.photoId) ||
+        (params.uri && photo.uri === params.uri)
+    );
+    if (selectedPhoto) {
+      return [selectedPhoto, ...photos.filter((photo) => photo.id !== selectedPhoto.id)];
     }
-    return [];
-  }, [photos, params.photoId, params.uri]);
+    if (!params.uri) return photos;
 
-  // Find initial index
-  const initialIndex = useMemo(() => {
-    if (!displayPhotos.length) return 0;
-    if (params.photoId) {
-      const idx = displayPhotos.findIndex((p) => p.id === params.photoId);
-      if (idx !== -1) return idx;
-    }
-    if (params.uri) {
-      const idx = displayPhotos.findIndex((p) => p.uri === params.uri);
-      if (idx !== -1) return idx;
-    }
-    return 0;
-  }, [displayPhotos, params.photoId, params.uri]);
+    const routePhoto: GeotaggedPhoto = {
+      id: params.photoId || "temp",
+      uri: params.uri,
+      timestamp: Number(params.timestamp) || Date.now(),
+      location: { latitude: 0, longitude: 0 },
+    };
+    return [routePhoto, ...photos];
+  }, [photos, params.photoId, params.uri, params.timestamp]);
 
-  const [activeIndex, setActiveIndex] = useState(initialIndex);
-  const [aspectMode, setAspectMode] = useState<"cover" | "contain">("cover");
+  const [activeIndex, setActiveIndex] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [showLocationEditor, setShowLocationEditor] = useState(
     params.needsLocation === "true"
   );
   const [showInfoSheet, setShowInfoSheet] = useState(false);
-  const [showMoreSheet, setShowMoreSheet] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isCurrentPhotoZoomed, setIsCurrentPhotoZoomed] = useState(false);
 
@@ -138,24 +123,9 @@ export default function PreviewScreen() {
 
   // Active photo being viewed
   const currentPhoto = displayPhotos[activeIndex] || displayPhotos[0];
-  const isFavorite = currentPhoto ? !!favorites[currentPhoto.id] : false;
-
-  // Photo specs calculation for Samsung Info Sheet
-  const photoSpecs = useMemo(() => {
-    const w = currentPhoto?.width || 3024;
-    const h = currentPhoto?.height || 4032;
-    const mp = ((w * h) / 1000000).toFixed(0);
-    const estSizeMB = (((w * h * 0.25) / (1024 * 1024)) || 4.2).toFixed(2);
-    return {
-      resolution: `${w}x${h}`,
-      mp: `${mp}MP`,
-      size: `${estSizeMB} MB`,
-    };
-  }, [currentPhoto]);
-
   // Street map tile URL for Info Sheet
   const streetMapUrl = useMemo(() => {
-    if (!currentPhoto?.location) return null;
+    if (!currentPhoto?.location || currentPhoto.id === "temp") return null;
     return getStreetMapTileUrl(
       currentPhoto.location.latitude,
       currentPhoto.location.longitude,
@@ -163,18 +133,9 @@ export default function PreviewScreen() {
     );
   }, [currentPhoto]);
 
-  // Toggle favorite
-  const handleToggleFavorite = () => {
-    if (!currentPhoto) return;
-    setFavorites((prev) => ({
-      ...prev,
-      [currentPhoto.id]: !prev[currentPhoto.id],
-    }));
-  };
-
   // Open location in Google Maps
   const handleOpenInMaps = () => {
-    if (!currentPhoto?.location) return;
+    if (!currentPhoto?.location || currentPhoto.id === "temp") return;
     const url = `https://www.google.com/maps/search/?api=1&query=${currentPhoto.location.latitude},${currentPhoto.location.longitude}`;
     Linking.openURL(url).catch(() => {
       Alert.alert("Error", "Unable to open Google Maps.");
@@ -184,6 +145,7 @@ export default function PreviewScreen() {
   // Save active photo to device library
   const handleSaveToGallery = async () => {
     if (!currentPhoto) return;
+    let capturedExportUri: string | null = null;
     try {
       setIsSaving(true);
 
@@ -213,20 +175,34 @@ export default function PreviewScreen() {
         return;
       }
 
-      // Re-embed EXIF
-      if (currentPhoto.location) {
-        try {
-          await embedGpsExif(currentPhoto.uri, currentPhoto.location);
-        } catch (exifErr) {
-          console.warn("Could not re-embed EXIF:", exifErr);
-        }
+      // Flatten the visible geotag card onto the exported copy. Keep the GeoTag
+      // source photo untouched so the preview does not show a duplicate card.
+      const hasVisibleGeotag = !!currentPhoto.location && currentPhoto.id !== "temp";
+      if (hasVisibleGeotag) {
+        // Give the saving state a frame to show the label in the export view.
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }
+      const exportUri = hasVisibleGeotag
+        ? await captureRef(activeSlideRef, {
+            format: "jpg",
+            quality: 1,
+            result: "tmpfile",
+          })
+        : currentPhoto.uri;
+      if (hasVisibleGeotag) capturedExportUri = exportUri;
+      const managedUri = await ensurePhotoInAppStorage(exportUri, "image/jpeg");
+      const exifResult = hasVisibleGeotag
+        ? await embedGpsExif(managedUri, currentPhoto.location!, currentPhoto.timestamp)
+        : null;
+      if (currentPhoto.id !== "temp" && exifResult) {
+        await updatePhoto(currentPhoto.id, { exifStatus: exifResult.status });
       }
 
       // Save using Asset.create or legacy fallback
       let saved = false;
       try {
         if (typeof MediaLibrary.Asset?.create === "function") {
-          await MediaLibrary.Asset.create(currentPhoto.uri);
+          await MediaLibrary.Asset.create(managedUri);
           saved = true;
         }
       } catch (assetErr) {
@@ -235,22 +211,31 @@ export default function PreviewScreen() {
 
       if (!saved) {
         try {
-          await LegacyMediaLibrary.createAssetAsync(currentPhoto.uri);
+          await LegacyMediaLibrary.createAssetAsync(managedUri);
           saved = true;
         } catch {
-          await LegacyMediaLibrary.saveToLibraryAsync(currentPhoto.uri);
+          await LegacyMediaLibrary.saveToLibraryAsync(managedUri);
           saved = true;
         }
       }
 
-      Alert.alert("Saved!", "Photo saved to your device gallery.");
+      Alert.alert(
+        "Saved",
+        exifResult?.status === "embedded"
+          ? "A copy was saved to your device gallery with GPS metadata."
+          : exifResult?.status === "unsupported"
+            ? "A copy was saved, but this image format does not support GeoTag's GPS metadata writer."
+            : exifResult?.status === "failed"
+              ? "A copy was saved, but GPS metadata could not be written."
+              : "A copy was saved to your device gallery."
+      );
     } catch (error) {
       console.error("Save to gallery error:", error);
       Alert.alert("Error", "Failed to save photo to library.");
     } finally {
+      if (capturedExportUri) releaseCapture(capturedExportUri);
       setIsSaving(false);
       setShowInfoSheet(false);
-      setShowMoreSheet(false);
     }
   };
 
@@ -264,7 +249,7 @@ export default function PreviewScreen() {
 
       const message = `${currentPhoto.note ? `[${currentPhoto.note}] ` : ""}${
         currentPhoto.address || "Geotagged Photo"
-      }${mapLink}`;
+      }${currentPhoto.id === "temp" ? "" : mapLink}`;
 
       await Share.share({
         url: currentPhoto.uri,
@@ -278,20 +263,41 @@ export default function PreviewScreen() {
   // Delete active photo
   const handleDelete = () => {
     if (!currentPhoto) return;
-    Alert.alert("Delete Photo", "Move this photo to trash?", [
+    Alert.alert("Remove photo", "Remove this copy from GeoTag? Any original or copy already saved in your device gallery will remain.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
         style: "destructive",
         onPress: async () => {
-          if (currentPhoto.id) {
-            await deletePhoto(currentPhoto.id);
+          try {
+            if (currentPhoto.id !== "temp") await deletePhoto(currentPhoto.id);
+          } catch {
+            Alert.alert("Could not remove photo", "Your photo record could not be updated.");
+            return;
           }
-          if (displayPhotos.length <= 1) {
+          try {
+            await deleteManagedPhoto(currentPhoto.uri);
+          } catch (error) {
+            console.warn("Could not clean up the app photo copy:", error);
+          }
+          const nextPhoto =
+            displayPhotos[activeIndex - 1] ?? displayPhotos[activeIndex + 1];
+          if (!nextPhoto) {
             router.back();
-          } else {
-            setActiveIndex((prev) => Math.max(0, prev - 1));
+            return;
           }
+
+          setActiveIndex(0);
+          router.replace({
+            pathname: "/preview",
+            params: {
+              photoId: nextPhoto.id,
+              uri: nextPhoto.uri,
+              timestamp: nextPhoto.timestamp.toString(),
+              returnTab: params.returnTab,
+              returnAlbumId: params.returnAlbumId,
+            },
+          });
         },
       },
     ]);
@@ -300,34 +306,64 @@ export default function PreviewScreen() {
   // Update location/tag after capture
   const handleUpdateLocation = async (lat: number, lon: number, newNote?: string) => {
     if (!currentPhoto) return;
-    const newLocation: GeoLocation = {
-      latitude: lat,
-      longitude: lon,
-      altitude: currentPhoto.location?.altitude ?? null,
-      heading: currentPhoto.location?.heading ?? null,
-      accuracy: null,
-    };
-
-    const details = await reverseGeocodeDetails(lat, lon);
-    const newAddress = details ? details.fullAddress : null;
-
-    // Re-embed EXIF
     try {
-      await embedGpsExif(currentPhoto.uri, newLocation);
-    } catch {
-      // ignore
-    }
+      const managedUri = await ensurePhotoInAppStorage(currentPhoto.uri);
+      const newLocation: GeoLocation = {
+        latitude: lat,
+        longitude: lon,
+        altitude: currentPhoto.location?.altitude ?? null,
+        heading: currentPhoto.location?.heading ?? null,
+        accuracy: null,
+      };
 
-    if (currentPhoto.id) {
-      await updatePhoto(currentPhoto.id, {
+      const details = await reverseGeocodeDetails(lat, lon);
+      const exifResult = await embedGpsExif(
+        managedUri,
+        newLocation,
+        currentPhoto.timestamp
+      );
+      const updates: Partial<GeotaggedPhoto> = {
+        uri: managedUri,
         location: newLocation,
-        address: newAddress ?? undefined,
+        address: details?.fullAddress ?? undefined,
         addressDetails: details ?? undefined,
-        note: newNote !== undefined ? newNote : (currentPhoto.note ?? undefined),
-      });
-    }
+        note: newNote !== undefined ? newNote : currentPhoto.note,
+        exifStatus: exifResult.status,
+      };
 
-    setShowLocationEditor(false);
+      if (currentPhoto.id === "temp") {
+        const savedPhoto: GeotaggedPhoto = {
+          ...currentPhoto,
+          ...updates,
+          id: generateId(),
+        };
+        await savePhoto(savedPhoto);
+        router.replace({
+          pathname: "/preview",
+          params: {
+            photoId: savedPhoto.id,
+            uri: savedPhoto.uri,
+            returnTab: params.returnTab,
+            returnAlbumId: params.returnAlbumId,
+          },
+        });
+      } else if (currentPhoto.id) {
+        await updatePhoto(currentPhoto.id, updates);
+      }
+
+      if (exifResult.status !== "embedded") {
+        Alert.alert(
+          "Location saved",
+          exifResult.status === "unsupported"
+            ? "The location is saved in GeoTag, but this image format does not support GPS EXIF metadata."
+            : "The location is saved in GeoTag, but GPS metadata could not be written to the image."
+        );
+      }
+      setShowLocationEditor(false);
+    } catch (error) {
+      console.error("Could not update photo location:", error);
+      Alert.alert("Could not update location", "Your photo was left unchanged. Check available storage and try again.");
+    }
   };
 
   // Handle horizontal scroll end
@@ -342,24 +378,22 @@ export default function PreviewScreen() {
 
   // Render fullscreen slide with pinch-to-zoom, double-tap zoom & pan
   const renderItem = ({ item }: { item: GeotaggedPhoto }) => (
-    <View style={{ width: SCREEN_WIDTH, height: SCREEN_HEIGHT, backgroundColor: "#000" }}>
+    <View
+      ref={item.id === currentPhoto?.id ? activeSlideRef : undefined}
+      className="h-screen w-screen bg-black"
+      collapsable={false}
+    >
       <ZoomableImage
         uri={item.uri}
-        resizeMode={aspectMode}
+        resizeMode="cover"
         onSingleTap={() => setControlsVisible((prev) => !prev)}
         onZoomChange={setIsCurrentPhotoZoomed}
       />
 
       {/* Geotag Overlay on the photo (shifted lower towards bottom, hidden while zoomed) */}
-      {item.location && !isCurrentPhotoZoomed && (
+      {item.location && item.id !== "temp" && (!isCurrentPhotoZoomed || isSaving) && (
         <View
-          style={{
-            position: "absolute",
-            bottom: controlsVisible ? 78 : 28,
-            left: 16,
-            right: 16,
-            zIndex: 10,
-          }}
+          className={`absolute left-4 right-4 z-10 ${isSaving ? "bottom-4" : controlsVisible ? "bottom-[78px]" : "bottom-7"}`}
           pointerEvents="box-none"
         >
           <GeotagOverlay
@@ -375,7 +409,7 @@ export default function PreviewScreen() {
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#000" }}>
+    <View className="flex-1 bg-black">
       {/* Horizontal Swipe FlatList to explore images (disabled when zoomed in) */}
       <FlatList
         ref={flatListRef}
@@ -386,7 +420,7 @@ export default function PreviewScreen() {
         pagingEnabled
         scrollEnabled={!isCurrentPhotoZoomed}
         showsHorizontalScrollIndicator={false}
-        initialScrollIndex={initialIndex}
+        initialScrollIndex={0}
         onMomentumScrollEnd={onScrollEnd}
         getItemLayout={(_, index) => ({
           length: SCREEN_WIDTH,
@@ -398,34 +432,23 @@ export default function PreviewScreen() {
       {/* Top Header Bar (Samsung One UI: minimal < and pill) */}
       {controlsVisible && (
         <SafeAreaView
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            paddingHorizontal: 16,
-            paddingTop: 6,
-            zIndex: 30,
-          }}
+          className="absolute left-0 right-0 top-0 z-30 flex-row items-center justify-between px-4 pt-[6px]"
           edges={["top"]}
           pointerEvents="box-none"
         >
           {/* Back Button */}
           <TouchableOpacity
-            style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              backgroundColor: "rgba(0,0,0,0.45)",
-              alignItems: "center",
-              justifyContent: "center",
-              borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.15)",
+            className="h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/45"
+            onPress={() => {
+              if (params.returnTab === "pictures" || params.returnTab === "albums") {
+                setGalleryViewState({
+                  tab: params.returnTab,
+                  albumId: params.returnAlbumId || null,
+                });
+              }
+              if (router.canGoBack()) router.back();
+              else router.replace("/gallery");
             }}
-            onPress={() => router.back()}
             activeOpacity={0.7}
           >
             <Ionicons name="chevron-back" size={24} color="#ffffff" />
@@ -433,17 +456,7 @@ export default function PreviewScreen() {
 
           {/* Top Right Actions Pill (Samsung One UI style) */}
           <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              backgroundColor: "rgba(0,0,0,0.45)",
-              borderRadius: 24,
-              paddingHorizontal: 8,
-              paddingVertical: 5,
-              borderWidth: 1,
-              borderColor: "rgba(255,255,255,0.15)",
-              gap: 12,
-            }}
+            className="flex-row items-center gap-3 rounded-3xl border border-white/15 bg-black/45 px-2 py-[5px]"
           >
             {/* Quick Save to Gallery */}
             <TouchableOpacity
@@ -458,20 +471,6 @@ export default function PreviewScreen() {
               )}
             </TouchableOpacity>
 
-            {/* Toggle Aspect Ratio (Cover vs Contain) */}
-            <TouchableOpacity
-              onPress={() =>
-                setAspectMode((prev) => (prev === "cover" ? "contain" : "cover"))
-              }
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons
-                name={aspectMode === "cover" ? "scan-outline" : "expand-outline"}
-                size={20}
-                color="#ffffff"
-              />
-            </TouchableOpacity>
-
             {/* Open Google Maps */}
             {currentPhoto?.location && (
               <TouchableOpacity
@@ -482,13 +481,6 @@ export default function PreviewScreen() {
               </TouchableOpacity>
             )}
 
-            {/* More Options */}
-            <TouchableOpacity
-              onPress={() => setShowMoreSheet(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="ellipsis-vertical" size={20} color="#ffffff" />
-            </TouchableOpacity>
           </View>
         </SafeAreaView>
       )}
@@ -496,50 +488,11 @@ export default function PreviewScreen() {
       {/* Floating Bottom Navigation Dock (Matching Samsung One UI Viewer) */}
       {controlsVisible && (
         <View
-          style={{
-            position: "absolute",
-            bottom: 22,
-            left: 0,
-            right: 0,
-            alignItems: "center",
-            zIndex: 30,
-          }}
+          className="absolute bottom-8 left-0 right-0 z-30 items-center"
           pointerEvents="box-none"
         >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              backgroundColor: "rgba(28, 28, 30, 0.92)",
-              borderRadius: 36,
-              paddingHorizontal: 22,
-              paddingVertical: 12,
-              width: SCREEN_WIDTH * 0.88,
-              maxWidth: 380,
-              borderWidth: 1,
-              borderColor: "rgba(255, 255, 255, 0.12)",
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 6 },
-              shadowOpacity: 0.5,
-              shadowRadius: 14,
-              elevation: 10,
-            }}
-          >
-            {/* 1. Favorite / Heart */}
-            <TouchableOpacity
-              onPress={handleToggleFavorite}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons
-                name={isFavorite ? "heart" : "heart-outline"}
-                size={22}
-                color={isFavorite ? "#ef4444" : "#ffffff"}
-              />
-            </TouchableOpacity>
-
-            {/* 2. Edit Tag & Location (Pencil) */}
+          <View className="w-[88%] max-w-[380px] flex-row items-center justify-between rounded-[36px] border border-white/[0.12] bg-[#1c1c1e]/95 px-[22px] py-3 shadow-lg">
+            {/* Edit location and note */}
             <TouchableOpacity
               onPress={() => setShowLocationEditor(true)}
               activeOpacity={0.7}
@@ -548,7 +501,7 @@ export default function PreviewScreen() {
               <Ionicons name="pencil-outline" size={22} color="#ffffff" />
             </TouchableOpacity>
 
-            {/* 3. Info Sheet (i) */}
+            {/* Photo details */}
             <TouchableOpacity
               onPress={() => setShowInfoSheet(true)}
               activeOpacity={0.7}
@@ -557,7 +510,7 @@ export default function PreviewScreen() {
               <Ionicons name="information-circle-outline" size={24} color="#ffffff" />
             </TouchableOpacity>
 
-            {/* 4. Share */}
+            {/* Share */}
             <TouchableOpacity
               onPress={handleShare}
               activeOpacity={0.7}
@@ -566,7 +519,7 @@ export default function PreviewScreen() {
               <Ionicons name="share-social-outline" size={22} color="#ffffff" />
             </TouchableOpacity>
 
-            {/* 5. Delete (Trash) */}
+            {/* Delete */}
             <TouchableOpacity
               onPress={handleDelete}
               activeOpacity={0.7}
@@ -581,12 +534,13 @@ export default function PreviewScreen() {
       {/* Location & Tag Editor Modal */}
       <Modal
         visible={showLocationEditor}
+        transparent
         animationType="slide"
-        presentationStyle="pageSheet"
+        statusBarTranslucent
         onRequestClose={() => setShowLocationEditor(false)}
       >
         <LocationEditor
-          currentLocation={currentPhoto?.location ?? null}
+          currentLocation={currentPhoto?.id === "temp" ? null : (currentPhoto?.location ?? null)}
           currentAddress={currentPhoto?.address ?? null}
           currentNote={currentPhoto?.note ?? null}
           onSave={handleUpdateLocation}
@@ -607,49 +561,22 @@ export default function PreviewScreen() {
         animationType="slide"
         onRequestClose={() => setShowInfoSheet(false)}
       >
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.45)" }}>
+        <View className="flex-1 bg-black/45">
           {/* Top backdrop showing preview image, tap to dismiss */}
           <TouchableOpacity
-            style={{ flex: 1 }}
+            className="flex-1"
             activeOpacity={1}
             onPress={() => setShowInfoSheet(false)}
           />
 
           {/* Bottom Info Sheet (Pure black #000 matching Samsung One UI) */}
-          <View
-            style={{
-              backgroundColor: "#000000",
-              borderTopLeftRadius: 28,
-              borderTopRightRadius: 28,
-              paddingHorizontal: 22,
-              paddingTop: 10,
-              paddingBottom: 32,
-              borderTopWidth: 1,
-              borderColor: "rgba(255,255,255,0.08)",
-            }}
-          >
+          <View className="rounded-t-[28px] border-t border-white/[0.08] bg-black px-[22px] pb-8 pt-[10px]">
             {/* Grab handle bar */}
-            <View
-              style={{
-                width: 36,
-                height: 4,
-                borderRadius: 2,
-                backgroundColor: "rgba(255,255,255,0.25)",
-                alignSelf: "center",
-                marginBottom: 16,
-              }}
-            />
+            <View className="mb-4 h-1 w-9 self-center rounded-full bg-white/25" />
 
             {/* Line 1: Date & Time on left, 'Edit' in blue on right */}
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 4,
-              }}
-            >
-              <Text style={{ color: "#ffffff", fontSize: 16, fontWeight: "700" }}>
+            <View className="mb-1 flex-row items-center justify-between">
+              <Text className="text-base font-bold text-white">
                 {formatDetailsDate(currentPhoto?.timestamp || Date.now())}
               </Text>
               <TouchableOpacity
@@ -659,53 +586,57 @@ export default function PreviewScreen() {
                 }}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
-                <Text style={{ color: "#3b82f6", fontSize: 15, fontWeight: "600" }}>
+                <Text className="text-[15px] font-semibold text-[#3b82f6]">
                   Edit
                 </Text>
               </TouchableOpacity>
             </View>
 
-            {/* Line 2: Filename */}
-            <Text style={{ color: "#9ca3af", fontSize: 13, marginBottom: 2 }}>
-              {formatFilename(currentPhoto?.timestamp || Date.now())}
-            </Text>
-
-            {/* Line 3: Storage directory */}
-            <Text style={{ color: "#6b7280", fontSize: 12, marginBottom: 18 }}>
-              /Internal storage/DCIM/GeoTag
-            </Text>
-
-            {/* Section 2: Camera & Tech Specs */}
-            <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "700", marginBottom: 3 }}>
-              GeoTag Camera
-            </Text>
-            <Text style={{ color: "#9ca3af", fontSize: 12.5, marginBottom: 3 }}>
-              {photoSpecs.size}    {photoSpecs.resolution}    {photoSpecs.mp}
-            </Text>
-            <Text style={{ color: "#6b7280", fontSize: 12, marginBottom: 18 }}>
-              ISO 100    26mm    0.0ev    F1.8    1/30 s    Flash auto
-            </Text>
+            <View className="mb-[18px] mt-2">
+              <Text className="mb-[5px] text-[10px] font-bold tracking-[1.2px] text-[#a9c7ff]">
+                PHOTO
+              </Text>
+              <Text className="text-[13px] text-[#e5e7eb]" numberOfLines={1}>
+                {currentPhoto?.uri.split("/").pop() || "Image"}
+              </Text>
+              {currentPhoto?.width && currentPhoto?.height ? (
+                <Text className="mt-[3px] text-xs text-[#9ca3af]">
+                  {currentPhoto.width} × {currentPhoto.height} pixels
+                </Text>
+              ) : null}
+              <View className="mt-[10px] flex-row items-center">
+                <Ionicons
+                  name={currentPhoto?.exifStatus === "embedded" ? "checkmark-circle" : "alert-circle"}
+                  size={15}
+                  color={currentPhoto?.exifStatus === "embedded" ? "#9fc6a3" : "#f4c987"}
+                />
+                <Text className="ml-1.5 flex-1 text-[11px] text-[#c4c7ce]">
+                  {currentPhoto?.exifStatus === "embedded"
+                    ? "GPS metadata embedded in image"
+                    : currentPhoto?.exifStatus === "unsupported"
+                      ? "GPS metadata not supported by this format"
+                      : currentPhoto?.exifStatus === "failed"
+                        ? "GPS metadata could not be written"
+                        : currentPhoto?.id === "temp"
+                          ? "Add a location to write GPS metadata"
+                          : "GPS metadata status not verified"}
+                </Text>
+              </View>
+            </View>
 
             {/* Section 3: Map Card with Pin Thumbnail & Address Bar */}
-            {currentPhoto?.location && (
+            {currentPhoto?.location && currentPhoto.id !== "temp" && (
               <TouchableOpacity
-                style={{
-                  backgroundColor: "#1c1c1e",
-                  borderRadius: 16,
-                  overflow: "hidden",
-                  marginBottom: 16,
-                  borderWidth: 1,
-                  borderColor: "rgba(255,255,255,0.08)",
-                }}
+                className="mb-4 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1c1e]"
                 onPress={handleOpenInMaps}
                 activeOpacity={0.8}
               >
                 {/* Map Preview Area */}
-                <View style={{ height: 120, width: "100%", backgroundColor: "#27272a", position: "relative" }}>
+                <View className="relative h-[120px] w-full bg-[#27272a]">
                   {streetMapUrl && (
                     <Image
                       source={{ uri: streetMapUrl }}
-                      style={{ width: "100%", height: "100%" }}
+                      className="h-full w-full"
                       resizeMode="cover"
                     />
                   )}
@@ -713,89 +644,28 @@ export default function PreviewScreen() {
                   {/* Centered Speech Bubble Callout Marker with Photo Thumbnail */}
                   <View
                     pointerEvents="none"
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                    className="absolute inset-0 items-center justify-center"
                   >
                     <View
-                      style={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: 8,
-                        backgroundColor: "#ffffff",
-                        padding: 2,
-                        shadowColor: "#000",
-                        shadowOffset: { width: 0, height: 3 },
-                        shadowOpacity: 0.4,
-                        shadowRadius: 5,
-                        elevation: 6,
-                      }}
+                      className="h-11 w-11 rounded-lg bg-white p-0.5 shadow-md"
                     >
                       <Image
                         source={{ uri: currentPhoto.uri }}
-                        style={{ width: "100%", height: "100%", borderRadius: 6 }}
+                        className="h-full w-full rounded-md"
                         resizeMode="cover"
                       />
                     </View>
                     {/* Little triangle arrow pointing down */}
                     <View
-                      style={{
-                        width: 0,
-                        height: 0,
-                        backgroundColor: "transparent",
-                        borderStyle: "solid",
-                        borderLeftWidth: 5,
-                        borderRightWidth: 5,
-                        borderBottomWidth: 0,
-                        borderTopWidth: 6,
-                        borderLeftColor: "transparent",
-                        borderRightColor: "transparent",
-                        borderTopColor: "#ffffff",
-                        alignSelf: "center",
-                      }}
+                      className="h-0 w-0 self-center border-x-[5px] border-x-transparent border-t-[6px] border-t-white"
                     />
-                  </View>
-
-                  {/* Google watermark */}
-                  <View style={{ position: "absolute", bottom: 6, left: 8 }}>
-                    <Text
-                      style={{
-                        color: "#ffffff",
-                        fontWeight: "700",
-                        fontSize: 11,
-                        textShadowColor: "rgba(0,0,0,0.8)",
-                        textShadowOffset: { width: 0, height: 1 },
-                        textShadowRadius: 3,
-                      }}
-                    >
-                      Google
-                    </Text>
                   </View>
                 </View>
 
                 {/* Dark Address Bar below Map */}
-                <View
-                  style={{
-                    backgroundColor: "#161618",
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderTopWidth: 1,
-                    borderColor: "rgba(255,255,255,0.06)",
-                  }}
-                >
+                <View className="border-t border-white/[0.06] bg-[#161618] px-[14px] py-[10px]">
                   <Text
-                    style={{
-                      color: "#f1f5f9",
-                      fontSize: 12,
-                      lineHeight: 16,
-                      fontWeight: "400",
-                    }}
+                    className="text-xs leading-4 text-[#f1f5f9]"
                     numberOfLines={2}
                   >
                     {currentPhoto.address || formatGpsCoordinates(currentPhoto.location)}
@@ -804,136 +674,11 @@ export default function PreviewScreen() {
               </TouchableOpacity>
             )}
 
-            {/* Section 4: Tags & Save Action */}
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <TouchableOpacity
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: currentPhoto?.note ? "rgba(37,99,235,0.2)" : "#1c1c1e",
-                  borderRadius: 20,
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderWidth: 1,
-                  borderColor: currentPhoto?.note ? "#3b82f6" : "rgba(255,255,255,0.1)",
-                }}
-                onPress={() => {
-                  setShowInfoSheet(false);
-                  setShowLocationEditor(true);
-                }}
-              >
-                <Text
-                  style={{
-                    color: currentPhoto?.note ? "#60a5fa" : "#9ca3af",
-                    fontSize: 13,
-                    fontWeight: "600",
-                  }}
-                >
-                  {currentPhoto?.note ? `#${currentPhoto.note}` : "# Add tag"}
-                </Text>
-              </TouchableOpacity>
-
-              {/* Quick Save to Gallery Button */}
-              <TouchableOpacity
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: "#2563eb",
-                  borderRadius: 20,
-                  paddingHorizontal: 14,
-                  paddingVertical: 7,
-                }}
-                onPress={handleSaveToGallery}
-                disabled={isSaving}
-              >
-                {isSaving ? (
-                  <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 6 }} />
-                ) : (
-                  <Ionicons name="download-outline" size={15} color="#ffffff" style={{ marginRight: 6 }} />
-                )}
-                <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "700" }}>
-                  Save
-                </Text>
-              </TouchableOpacity>
-            </View>
           </View>
         </View>
       </Modal>
 
-      {/* More Options Sheet Modal */}
-      <Modal
-        visible={showMoreSheet}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowMoreSheet(false)}
-      >
-        <TouchableOpacity
-          style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}
-          activeOpacity={1}
-          onPress={() => setShowMoreSheet(false)}
-        >
-          <View
-            style={{
-              backgroundColor: "#202024",
-              borderTopLeftRadius: 28,
-              borderTopRightRadius: 28,
-              padding: 24,
-              borderTopWidth: 1,
-              borderColor: "rgba(255,255,255,0.1)",
-            }}
-          >
-            <View
-              style={{
-                width: 38,
-                height: 4,
-                borderRadius: 2,
-                backgroundColor: "rgba(255,255,255,0.3)",
-                alignSelf: "center",
-                marginBottom: 18,
-              }}
-            />
-            <Text style={{ color: "#ffffff", fontSize: 18, fontWeight: "700", marginBottom: 16 }}>
-              Options
-            </Text>
 
-            <TouchableOpacity
-              style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12 }}
-              onPress={handleSaveToGallery}
-            >
-              <Ionicons name="download-outline" size={20} color="#60a5fa" />
-              <Text style={{ color: "#ffffff", fontSize: 15, marginLeft: 14, fontWeight: "600" }}>
-                Save to Device Gallery
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12 }}
-              onPress={() => {
-                setShowMoreSheet(false);
-                router.push("/gallery");
-              }}
-            >
-              <Ionicons name="albums-outline" size={20} color="#34d399" />
-              <Text style={{ color: "#ffffff", fontSize: 15, marginLeft: 14, fontWeight: "600" }}>
-                View All Albums
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12 }}
-              onPress={() => {
-                setShowMoreSheet(false);
-                setShowLocationEditor(true);
-              }}
-            >
-              <Ionicons name="pencil-outline" size={20} color="#f59e0b" />
-              <Text style={{ color: "#ffffff", fontSize: 15, marginLeft: 14, fontWeight: "600" }}>
-                Edit Geotag & Note
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </TouchableOpacity>
-      </Modal>
     </View>
   );
 }

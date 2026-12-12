@@ -3,6 +3,21 @@ import * as Location from "expo-location";
 import { GeoLocation, LocationState } from "@/types";
 import { reverseGeocodeDetails } from "@/utils/geocoding";
 
+const MIN_GEOCODE_DISTANCE_METERS = 100;
+const MIN_GEOCODE_INTERVAL_MS = 15_000;
+
+function distanceBetweenMeters(first: GeoLocation, second: GeoLocation): number {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const latitudeDelta = radians(second.latitude - first.latitude);
+  const longitudeDelta = radians(second.longitude - first.longitude);
+  const a =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(radians(first.latitude)) *
+      Math.cos(radians(second.latitude)) *
+      Math.sin(longitudeDelta / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 /**
  * Hook for real-time location tracking with reverse geocoding and custom note
  */
@@ -17,7 +32,11 @@ export function useLocation() {
   });
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [isManualOverride, setIsManualOverride] = useState(false);
+  const [permissionRefresh, setPermissionRefresh] = useState(0);
   const watchRef = useRef<Location.LocationSubscription | null>(null);
+  const lastGeocodedRef = useRef<{ location: GeoLocation; at: number } | null>(null);
+  const isManualOverrideRef = useRef(isManualOverride);
+  isManualOverrideRef.current = isManualOverride;
 
   // Request permission and start watching
   useEffect(() => {
@@ -57,6 +76,7 @@ export function useLocation() {
 
         const details = await reverseGeocodeDetails(geo.latitude, geo.longitude);
         if (!mounted) return;
+        lastGeocodedRef.current = { location: geo, at: Date.now() };
 
         setState((prev: LocationState) => ({
           ...prev,
@@ -76,50 +96,51 @@ export function useLocation() {
           },
           async (loc) => {
             if (!mounted) return;
-            // Only update coordinates automatically if user hasn't manually overridden
-            setState((prev: LocationState) => {
-              if (isManualOverride) {
-                // Keep heading/accuracy updated if available
-                return {
-                  ...prev,
-                  location: prev.location
-                    ? {
-                        ...prev.location,
-                        heading: loc.coords.heading,
-                      }
-                    : prev.location,
-                };
-              }
-
-              const updatedGeo: GeoLocation = {
-                latitude: loc.coords.latitude,
-                longitude: loc.coords.longitude,
-                altitude: loc.coords.altitude,
-                accuracy: loc.coords.accuracy,
-                heading: loc.coords.heading,
-                speed: loc.coords.speed,
-              };
-
-              // Schedule reverse geocode asynchronously
-              reverseGeocodeDetails(updatedGeo.latitude, updatedGeo.longitude).then(
-                (newDetails) => {
-                  if (mounted) {
-                    setState((current: LocationState) => ({
-                      ...current,
-                      address: newDetails ? newDetails.fullAddress : current.address,
-                      addressDetails: newDetails ?? current.addressDetails,
-                    }));
-                  }
-                }
-              );
-
-              return {
+            if (isManualOverrideRef.current) {
+              setState((prev: LocationState) => ({
                 ...prev,
-                location: updatedGeo,
-                isLoading: false,
-                error: null,
-              };
-            });
+                location: prev.location
+                  ? { ...prev.location, heading: loc.coords.heading }
+                  : prev.location,
+              }));
+              return;
+            }
+
+            const updatedGeo: GeoLocation = {
+              latitude: loc.coords.latitude,
+              longitude: loc.coords.longitude,
+              altitude: loc.coords.altitude,
+              accuracy: loc.coords.accuracy,
+              heading: loc.coords.heading,
+              speed: loc.coords.speed,
+            };
+            setState((prev: LocationState) => ({
+              ...prev,
+              location: updatedGeo,
+              isLoading: false,
+              error: null,
+            }));
+
+            const previous = lastGeocodedRef.current;
+            const mayGeocode =
+              !previous ||
+              (Date.now() - previous.at >= MIN_GEOCODE_INTERVAL_MS &&
+                distanceBetweenMeters(previous.location, updatedGeo) >=
+                  MIN_GEOCODE_DISTANCE_METERS);
+            if (!mayGeocode) return;
+
+            lastGeocodedRef.current = { location: updatedGeo, at: Date.now() };
+            reverseGeocodeDetails(updatedGeo.latitude, updatedGeo.longitude).then(
+              (newDetails) => {
+                if (mounted) {
+                  setState((current: LocationState) => ({
+                    ...current,
+                    address: newDetails ? newDetails.fullAddress : current.address,
+                    addressDetails: newDetails ?? current.addressDetails,
+                  }));
+                }
+              }
+            );
           }
         );
       } catch (error) {
@@ -140,7 +161,24 @@ export function useLocation() {
         watchRef.current.remove();
       }
     };
-  }, [isManualOverride]);
+  }, [permissionRefresh]);
+
+  const requestLocationPermission = useCallback(async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      const granted = status === "granted";
+      setHasPermission(granted);
+      if (granted) {
+        setState((prev) => ({ ...prev, isLoading: true, error: null }));
+        setPermissionRefresh((value) => value + 1);
+      }
+      return granted;
+    } catch {
+      setHasPermission(false);
+      setState((prev) => ({ ...prev, isLoading: false, error: "Location permission unavailable" }));
+      return false;
+    }
+  }, []);
 
   // Manually refresh to live GPS location
   const refreshLocation = useCallback(async () => {
@@ -161,6 +199,7 @@ export function useLocation() {
       };
 
       const details = await reverseGeocodeDetails(geo.latitude, geo.longitude);
+      lastGeocodedRef.current = { location: geo, at: Date.now() };
 
       setState((prev: LocationState) => ({
         ...prev,
@@ -198,6 +237,7 @@ export function useLocation() {
       };
 
       const details = await reverseGeocodeDetails(latitude, longitude);
+      lastGeocodedRef.current = { location: geo, at: Date.now() };
 
       setState((prev: LocationState) => ({
         ...prev,
@@ -221,6 +261,7 @@ export function useLocation() {
     ...state,
     isManualOverride,
     hasPermission,
+    requestLocationPermission,
     refreshLocation,
     setCustomLocation,
     setNote,

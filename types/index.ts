@@ -21,6 +21,7 @@ export interface GeotaggedPhoto {
   note?: string;
   width?: number;
   height?: number;
+  exifStatus?: "embedded" | "failed" | "unsupported";
 }
 
 export interface GeoLocation {

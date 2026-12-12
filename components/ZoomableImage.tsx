@@ -1,5 +1,5 @@
-import React, { useState, useCallback } from "react";
-import { StyleSheet, Dimensions } from "react-native";
+import React, { useState, useCallback, useEffect } from "react";
+import { Dimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   useSharedValue,
@@ -31,6 +31,7 @@ export function ZoomableImage({
   const translateY = useSharedValue(0);
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
+  const hasNotifiedZoom = useSharedValue(false);
 
   const notifyZoom = useCallback(
     (zoomed: boolean) => {
@@ -48,10 +49,22 @@ export function ZoomableImage({
     }
   }, [onSingleTap]);
 
+  useEffect(() => {
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedTranslateX.value = 0;
+    savedTranslateY.value = 0;
+    hasNotifiedZoom.value = false;
+    notifyZoom(false);
+  }, [uri, notifyZoom]);
+
   const resetZoom = () => {
     "worklet";
     scale.value = withTiming(1, { duration: 220 });
     savedScale.value = 1;
+    hasNotifiedZoom.value = false;
     translateX.value = withTiming(0, { duration: 220 });
     translateY.value = withTiming(0, { duration: 220 });
     savedTranslateX.value = 0;
@@ -70,6 +83,7 @@ export function ZoomableImage({
         const targetScale = 2.5;
         scale.value = withTiming(targetScale, { duration: 220 });
         savedScale.value = targetScale;
+        hasNotifiedZoom.value = true;
 
         // Center zoom near tap position, clamped to bounds
         const maxTranslateX = (SCREEN_WIDTH * (targetScale - 1)) / 2;
@@ -98,12 +112,14 @@ export function ZoomableImage({
   const pinchGesture = Gesture.Pinch()
     .onStart(() => {
       savedScale.value = scale.value;
+      hasNotifiedZoom.value = scale.value > 1.05;
     })
     .onUpdate((e) => {
       const newScale = savedScale.value * e.scale;
       if (newScale >= 1 && newScale <= 5) {
         scale.value = newScale;
-        if (newScale > 1.05) {
+        if (newScale > 1.05 && !hasNotifiedZoom.value) {
+          hasNotifiedZoom.value = true;
           runOnJS(notifyZoom)(true);
         }
       }
@@ -113,6 +129,7 @@ export function ZoomableImage({
         resetZoom();
       } else {
         savedScale.value = scale.value;
+        hasNotifiedZoom.value = true;
       }
     });
 
@@ -157,10 +174,11 @@ export function ZoomableImage({
 
   return (
     <GestureDetector gesture={composedGestures}>
-      <Animated.View style={StyleSheet.absoluteFill}>
+      <Animated.View className="absolute inset-0">
         <Animated.Image
           source={{ uri }}
-          style={[StyleSheet.absoluteFill, animatedStyle]}
+          className="absolute inset-0"
+          style={animatedStyle}
           resizeMode={resizeMode}
         />
       </Animated.View>

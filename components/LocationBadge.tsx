@@ -1,12 +1,11 @@
 import React from "react";
-import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
+import { ActivityIndicator, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GeoLocation } from "@/types";
 
 interface LocationBadgeProps {
   location: GeoLocation | null;
   address: string | null;
-  note?: string;
   isLoading: boolean;
   isManualOverride?: boolean;
   isOpen?: boolean;
@@ -15,66 +14,34 @@ interface LocationBadgeProps {
 
 export function LocationBadge({
   location,
-  address,
-  note,
   isLoading,
   isManualOverride = false,
   isOpen = false,
   onPress,
 }: LocationBadgeProps) {
+  const label = location
+    ? isManualOverride ? "Open custom photo location" : "Open photo location"
+    : isLoading ? "Finding your location" : "Location unavailable";
+
   return (
     <TouchableOpacity
-      className="flex-row items-center bg-black/60 backdrop-blur-md rounded-full px-3 py-1.5 border border-white/15 active:scale-95"
+      className="relative h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/55"
       onPress={onPress}
-      activeOpacity={0.7}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded: isOpen }}
     >
-      <View className="mr-1.5">
-        {isLoading ? (
-          <ActivityIndicator size="small" color="#60a5fa" />
-        ) : (
-          <Ionicons
-            name="location"
-            size={13}
-            color={isManualOverride ? "#fbbf24" : "#ea4335"}
-          />
-        )}
-      </View>
-
-      <View className="flex-1 mr-1">
-        {location ? (
-          <View className="flex-row items-center">
-            <Text
-              className="text-white text-xs font-semibold"
-              numberOfLines={1}
-            >
-              {address ? address.split(",")[0] : "Acquired GPS"}
-            </Text>
-            {note ? (
-              <Text className="text-blue-300 text-[10px] font-medium ml-1" numberOfLines={1}>
-                #{note}
-              </Text>
-            ) : null}
-            {isManualOverride && (
-              <View className="ml-1 px-1 py-0.2 bg-amber-500/20 rounded">
-                <Text className="text-amber-300 text-[8px] font-bold">
-                  CUSTOM
-                </Text>
-              </View>
-            )}
-          </View>
-        ) : (
-          <Text className="text-gray-300 text-xs font-medium" numberOfLines={1}>
-            {isLoading ? "Locating..." : "Tap for GPS"}
-          </Text>
-        )}
-      </View>
-
-      <Ionicons
-        name={isOpen ? "chevron-up" : "chevron-down"}
-        size={12}
-        color="#cbd5e1"
-        style={{ marginLeft: 2 }}
-      />
+      {isLoading && !location ? (
+        <ActivityIndicator size="small" color="#d7e4ff" />
+      ) : (
+        <Ionicons
+          name={isManualOverride ? "pin" : "navigate"}
+          size={18}
+          color={isManualOverride ? "#ffd28a" : "#d7e4ff"}
+        />
+      )}
+      {!!location && <View className="absolute bottom-0 right-0 h-[9px] w-[9px] rounded-full border border-black bg-[#a9c7ff]" />}
     </TouchableOpacity>
   );
 }

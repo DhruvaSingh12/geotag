@@ -3,6 +3,7 @@ import { LogBox } from "react-native";
 import { Slot } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { cssInterop } from "nativewind";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
 import "../global.css";
@@ -13,6 +14,7 @@ LogBox.ignoreLogs([
 ]);
 
 SplashScreen.preventAutoHideAsync();
+cssInterop(GestureHandlerRootView, { className: "style" });
 
 export default function RootLayout() {
   useEffect(() => {
@@ -21,7 +23,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <GestureHandlerRootView style={{ flex: 1, backgroundColor: "#000" }}>
+      <GestureHandlerRootView className="flex-1 bg-black">
         <StatusBar style="light" />
         <Slot />
       </GestureHandlerRootView>

@@ -1,17 +1,18 @@
 import React from "react";
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  ActivityIndicator,
-  Image,
-} from "react-native";
+import { ActivityIndicator, Image, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 interface CameraControlsProps {
   isCapturing: boolean;
   zoom?: number;
   onSetZoom?: (zoom: number) => void;
+  hasUltraWideLens?: boolean;
+  isUltraWideSelected?: boolean;
+  onSelectUltraWide?: () => void;
+  showGrid?: boolean;
+  onToggleGrid?: () => void;
+  flash?: "off" | "on" | "auto";
+  onToggleFlash?: () => void;
   onCapture: () => void;
   onFlipCamera: () => void;
   onOpenLastPhoto: () => void;
@@ -22,110 +23,120 @@ export function CameraControls({
   isCapturing,
   zoom = 0,
   onSetZoom,
+  hasUltraWideLens = false,
+  isUltraWideSelected = false,
+  onSelectUltraWide,
+  showGrid = false,
+  onToggleGrid,
+  flash = "off",
+  onToggleFlash,
   onCapture,
   onFlipCamera,
   onOpenLastPhoto,
   lastPhotoUri,
 }: CameraControlsProps) {
+  const zoomOptions = [
+    ...(hasUltraWideLens ? [{ label: "0.5×", value: 0, ultraWide: true }] : []),
+    { label: "1×", value: 0, ultraWide: false },
+    { label: "2×", value: 0.3, ultraWide: false },
+    { label: "4×", value: 0.6, ultraWide: false },
+  ];
+
   return (
-    <View className="w-full">
-      {/* Samsung-style Lens / Zoom Selector: [ 1x ] [ 2x ] [ 4x ] */}
-      {onSetZoom && (
-        <View className="flex-row items-center justify-center mb-2">
-          <View className="flex-row items-center bg-black/60 backdrop-blur-md rounded-full px-1.5 py-1 border border-white/15 shadow-lg gap-1">
-            <TouchableOpacity
-              className={`px-3 py-1 rounded-full items-center justify-center ${
-                zoom < 0.12 ? "bg-white/25" : "bg-transparent"
-              }`}
-              onPress={() => onSetZoom(0)}
-              activeOpacity={0.7}
-            >
-              <Text
-                className={`text-xs font-bold ${
-                  zoom < 0.12 ? "text-yellow-400" : "text-white/80"
-                }`}
-              >
-                1x
-              </Text>
-            </TouchableOpacity>
+    <View className="w-full pb-6">
+      {onSetZoom ? (
+        <View className="mb-4 self-center flex-row items-center gap-2">
+          <TouchableOpacity
+            className={`h-10 w-10 items-center justify-center rounded-full border border-white/10 ${showGrid ? "bg-blue-600/70" : "bg-black/55"}`}
+            onPress={onToggleGrid}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel={showGrid ? "Hide camera grid" : "Show camera grid"}
+            accessibilityState={{ selected: showGrid }}
+          >
+            <Ionicons name="grid-outline" size={18} color={showGrid ? "#ffffff" : "#cbd5e1"} />
+          </TouchableOpacity>
 
-            <TouchableOpacity
-              className={`px-3 py-1 rounded-full items-center justify-center ${
-                zoom >= 0.12 && zoom < 0.45 ? "bg-white/25" : "bg-transparent"
-              }`}
-              onPress={() => onSetZoom(0.25)}
-              activeOpacity={0.7}
-            >
-              <Text
-                className={`text-xs font-bold ${
-                  zoom >= 0.12 && zoom < 0.45 ? "text-yellow-400" : "text-white/80"
-                }`}
+          <View className="flex-row items-center gap-1 rounded-full border border-white/10 bg-[#141519]/90 p-1">
+            {zoomOptions.map((option) => {
+            const active = option.ultraWide
+              ? isUltraWideSelected
+              : !isUltraWideSelected && (option.label === "1×"
+                ? zoom < 0.15
+                : option.label === "2×"
+                  ? zoom >= 0.15 && zoom < 0.45
+                  : zoom >= 0.45);
+            return (
+              <TouchableOpacity
+                key={option.label}
+                className={`h-9 min-w-12 items-center justify-center rounded-full px-3 ${active ? "bg-[#a9c7ff]" : ""}`}
+                onPress={() => option.ultraWide
+                  ? onSelectUltraWide?.()
+                  : onSetZoom(option.value)}
+                activeOpacity={0.78}
+                accessibilityRole="button"
+                accessibilityLabel={`Set zoom to ${option.label}`}
+                accessibilityState={{ selected: active }}
               >
-                2x
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              className={`px-3 py-1 rounded-full items-center justify-center ${
-                zoom >= 0.45 ? "bg-white/25" : "bg-transparent"
-              }`}
-              onPress={() => onSetZoom(0.6)}
-              activeOpacity={0.7}
-            >
-              <Text
-                className={`text-xs font-bold ${
-                  zoom >= 0.45 ? "text-yellow-400" : "text-white/80"
-                }`}
-              >
-                4x
-              </Text>
-            </TouchableOpacity>
+                <Text className={`text-xs font-semibold tabular-nums ${active ? "font-bold text-[#161b25]" : "text-[#e4e6eb]"}`}>
+                  {option.label}
+                </Text>
+              </TouchableOpacity>
+            );
+            })}
           </View>
-        </View>
-      )}
 
-      {/* Clean Stock Camera Bottom Controls: Thumbnail (Left), Shutter (Center), Flip (Right) */}
-      <View className="w-full pb-9 pt-1 px-8 flex-row items-center justify-between">
-        {/* BOTTOM LEFT: Gallery / Last Photo Thumbnail */}
+          <TouchableOpacity
+            className="h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-black/55"
+            onPress={onToggleFlash}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel={`Flash ${flash}. Tap to change flash mode.`}
+          >
+            <Ionicons
+              name={flash === "off" ? "flash-off-outline" : flash === "on" ? "flash" : "flash-outline"}
+              size={18}
+              color={flash === "on" ? "#a9c7ff" : flash === "auto" ? "#d5c5ff" : "#ffffff"}
+            />
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      <View className="flex-row items-center justify-between px-[38px]">
         <TouchableOpacity
-          className="w-14 h-14 rounded-2xl bg-black/40 backdrop-blur-md overflow-hidden border-2 border-white/30 items-center justify-center active:scale-95 shadow-md"
+          className="h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[18px] border border-white/20 bg-[#1a1b1f]/90"
           onPress={onOpenLastPhoto}
-          activeOpacity={0.7}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel={lastPhotoUri ? "Open most recent photo" : "Open photo gallery"}
         >
           {lastPhotoUri ? (
-            <Image
-              source={{ uri: lastPhotoUri }}
-              style={{ width: "100%", height: "100%" }}
-              resizeMode="cover"
-            />
+            <Image source={{ uri: lastPhotoUri }} className="h-full w-full" resizeMode="cover" />
           ) : (
-            <View className="w-full h-full items-center justify-center bg-white/10">
-              <Ionicons name="images-outline" size={22} color="#cbd5e1" />
-            </View>
+            <Ionicons name="images-outline" size={23} color="#f0f1f4" />
           )}
         </TouchableOpacity>
 
-        {/* BOTTOM CENTER: Main Shutter Button */}
         <TouchableOpacity
-          className="w-20 h-20 rounded-full border-[4px] border-white items-center justify-center active:scale-95 shadow-xl"
+          className="h-[78px] w-[78px] items-center justify-center rounded-full border-[3px] border-[#f4f4f5] bg-black/50"
           onPress={onCapture}
           disabled={isCapturing}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Take photo"
+          accessibilityState={{ disabled: isCapturing, busy: isCapturing }}
         >
-          {isCapturing ? (
-            <ActivityIndicator size="small" color="#ffffff" />
-          ) : (
-            <View className="w-[66px] h-[66px] rounded-full bg-white shadow-md" />
-          )}
+          {isCapturing ? <ActivityIndicator size="small" color="#1b1d22" /> : <View className="h-[62px] w-[62px] rounded-full bg-[#f4f4f5]" />}
         </TouchableOpacity>
 
-        {/* BOTTOM RIGHT: Flip Camera */}
         <TouchableOpacity
-          className="w-14 h-14 rounded-full bg-black/40 backdrop-blur-md items-center justify-center border border-white/20 active:scale-95 shadow-md"
+          className="h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-[18px] border border-white/20 bg-[#1a1b1f]/90"
           onPress={onFlipCamera}
-          activeOpacity={0.7}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Switch camera"
         >
-          <Ionicons name="camera-reverse-outline" size={26} color="#ffffff" />
+          <Ionicons name="camera-reverse-outline" size={23} color="#f0f1f4" />
         </TouchableOpacity>
       </View>
     </View>

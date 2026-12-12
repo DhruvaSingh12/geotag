@@ -101,10 +101,9 @@ export function GeotagOverlay({
   if (compact) {
     return (
       <View
-        className="flex-row items-center rounded-xl p-2 bg-[#3f3f3f] border-2 border-black"
-        style={{ backgroundColor: "#3f3f3f", borderColor: "#000000" }}
+        className="flex-row items-center rounded-[14px] border border-white/[0.12] bg-[#181a1e]/95 p-2"
       >
-        <Ionicons name="location" size={14} color="#ea4335" />
+        <Ionicons name="location" size={14} color="#ffffff" />
         <View className="ml-1.5 flex-1">
           <View className="flex-row items-center">
             <Text
@@ -116,17 +115,12 @@ export function GeotagOverlay({
             {flagUrl && !flagLoadError ? (
               <Image
                 source={{ uri: flagUrl }}
-                style={{
-                  width: 15,
-                  height: 10,
-                  borderRadius: 2,
-                  marginLeft: 4,
-                }}
+                className="ml-1 h-[10px] w-[15px] rounded-[2px]"
                 resizeMode="cover"
                 onError={() => setFlagLoadError(true)}
               />
             ) : flagEmoji ? (
-              <Text style={{ fontSize: 11, marginLeft: 4 }}>{flagEmoji}</Text>
+              <Text className="ml-1 text-[11px]">{flagEmoji}</Text>
             ) : null}
           </View>
           <Text className="text-gray-200 text-[9px]" numberOfLines={1}>
@@ -138,98 +132,41 @@ export function GeotagOverlay({
   }
 
   return (
-    <View className="flex-row items-stretch w-full" style={{ gap: 8 }}>
-      {/* Left Map Thumbnail: Satellite Tile with centered Pin and 'Google' Watermark */}
+    <View className="w-full flex-row items-stretch gap-2 rounded-[18px] border border-white/20 bg-black/60 p-2">
+      {/* Satellite map tile */}
       <View
-        className="overflow-hidden justify-center items-center bg-zinc-800"
-        style={{
-          width: 86,
-          height: 86,
-          borderRadius: 12,
-          borderWidth: 2,
-          borderColor: "#000000",
-          backgroundColor: "#27272a",
-        }}
+        className="h-[86px] w-[86px] items-center justify-center overflow-hidden rounded-xl border border-white/[0.14] bg-[#27272a]"
       >
         {!tileError ? (
           <Image
             source={{ uri: mapTileUrl }}
-            style={{ width: "100%", height: "100%" }}
+            className="h-full w-full"
             resizeMode="cover"
             onError={() => setTileError(true)}
           />
         ) : (
           <View className="w-full h-full bg-zinc-800 items-center justify-center">
             <View className="w-8 h-8 rounded-full bg-zinc-700/80 items-center justify-center">
-              <Ionicons name="location-outline" size={16} color="#94a3b8" />
+              <Ionicons name="location-outline" size={16} color="#ffffff" />
             </View>
           </View>
         )}
 
-        {/* Center Google-style red Pin */}
+        {/* Location pin */}
         <View
           pointerEvents="none"
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
+          className="absolute inset-0 items-center justify-center"
         >
-          <Ionicons name="location" size={24} color="#ea4335" />
-        </View>
-
-        {/* Bottom-left "Google" watermark */}
-        <View
-          pointerEvents="none"
-          style={{
-            position: "absolute",
-            bottom: 3,
-            left: 5,
-          }}
-        >
-          <Text
-            style={{
-              color: "#ffffff",
-              fontWeight: "700",
-              fontSize: 10.5,
-              letterSpacing: -0.2,
-              textShadowColor: "rgba(0, 0, 0, 0.95)",
-              textShadowOffset: { width: 0, height: 1 },
-              textShadowRadius: 2.5,
-            }}
-          >
-            Google
-          </Text>
+          <Ionicons name="location" size={24} color="#ffffff" />
         </View>
       </View>
 
-      {/* Right Information Card: Dark Gray (#3f3f3f) with 2px Black Border */}
-      <View
-        className="flex-1 justify-center"
-        style={{
-          backgroundColor: "#3f3f3f",
-          borderRadius: 12,
-          borderWidth: 2,
-          borderColor: "#000000",
-          paddingHorizontal: 12,
-          paddingVertical: 8,
-          position: "relative",
-        }}
-      >
+      {/* Location details */}
+      <View className="relative flex-1 justify-center px-2 py-1">
         {/* Line 1: Title + Flag */}
         <View className="flex-row items-center">
           <Text
-            style={{
-              color: "#ffffff",
-              fontWeight: "700",
-              fontSize: 13,
-              lineHeight: 17,
-              flexShrink: 1,
-            }}
+            className="shrink text-[13px] font-bold leading-[17px] text-white"
             numberOfLines={1}
           >
             {titleText}
@@ -237,30 +174,18 @@ export function GeotagOverlay({
           {flagUrl && !flagLoadError ? (
             <Image
               source={{ uri: flagUrl }}
-              style={{
-                width: 19,
-                height: 13,
-                borderRadius: 2,
-                marginLeft: 6,
-                borderWidth: 0.5,
-                borderColor: "rgba(255, 255, 255, 0.25)",
-              }}
+              className="ml-1.5 h-[13px] w-[19px] rounded-[2px] border-[0.5px] border-white/25"
               resizeMode="cover"
               onError={() => setFlagLoadError(true)}
             />
           ) : flagEmoji ? (
-            <Text style={{ fontSize: 13, marginLeft: 6 }}>{flagEmoji}</Text>
+            <Text className="ml-1.5 text-[13px]">{flagEmoji}</Text>
           ) : null}
         </View>
 
         {/* Line 2: Full street/locality address */}
         <Text
-          style={{
-            color: "#f1f5f9",
-            fontSize: 10.5,
-            lineHeight: 14,
-            marginTop: 2,
-          }}
+          className="mt-0.5 text-[10.5px] leading-[14px] text-[#f1f5f9]"
           numberOfLines={2}
         >
           {streetText}
@@ -268,13 +193,7 @@ export function GeotagOverlay({
 
         {/* Line 3: Lat & Long Coordinates */}
         <Text
-          style={{
-            color: "#ffffff",
-            fontSize: 10.5,
-            lineHeight: 14,
-            marginTop: 2,
-            fontFamily: "System",
-          }}
+          className="mt-0.5 text-[10.5px] leading-[14px] text-white"
           numberOfLines={1}
         >
           {coordsText}
@@ -282,13 +201,7 @@ export function GeotagOverlay({
 
         {/* Line 4: GMT Date & Time */}
         <Text
-          style={{
-            color: "#ffffff",
-            fontSize: 10.5,
-            lineHeight: 14,
-            marginTop: 2,
-            fontFamily: "System",
-          }}
+          className="mt-0.5 text-[10.5px] leading-[14px] text-white"
           numberOfLines={1}
         >
           {timeText}
@@ -297,12 +210,7 @@ export function GeotagOverlay({
         {/* Optional Custom Note / Tag */}
         {note ? (
           <Text
-            style={{
-              color: "#93c5fd",
-              fontSize: 10,
-              fontWeight: "600",
-              marginTop: 2,
-            }}
+            className="mt-0.5 text-[10px] font-semibold text-[#93c5fd]"
             numberOfLines={1}
           >
             #{note}

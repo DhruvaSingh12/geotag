@@ -3,6 +3,25 @@ import * as LegacyFileSystem from "expo-file-system/legacy";
 import piexif from "piexifjs";
 import { GeoLocation } from "@/types";
 
+export function getExifTimestamp(
+  exif?: Record<string, unknown> | null
+): number | null {
+  const value = exif?.DateTimeOriginal ?? exif?.DateTimeDigitized ?? exif?.DateTime;
+  if (typeof value !== "string") return null;
+  const match = value.match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second] = match;
+  const timestamp = new Date(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second)
+  ).getTime();
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
 /**
  * Base64 characters lookup table
  */
@@ -51,15 +70,23 @@ function decimalToDMSRational(
   decimal: number
 ): [[number, number], [number, number], [number, number]] {
   const absolute = Math.abs(decimal);
-  const degrees = Math.floor(absolute);
+  let degrees = Math.floor(absolute);
   const minutesFloat = (absolute - degrees) * 60;
-  const minutes = Math.floor(minutesFloat);
-  const seconds = Math.round((minutesFloat - minutes) * 60 * 100);
+  let minutes = Math.floor(minutesFloat);
+  let seconds = Math.round((minutesFloat - minutes) * 60 * 1000);
+  if (seconds >= 60_000) {
+    seconds = 0;
+    minutes += 1;
+  }
+  if (minutes >= 60) {
+    minutes = 0;
+    degrees += 1;
+  }
 
   return [
     [degrees, 1],
     [minutes, 1],
-    [seconds, 100],
+    [seconds, 1000],
   ];
 }
 
@@ -118,11 +145,17 @@ async function writeImageBinary(uri: string, newBase64: string): Promise<void> {
  */
 export async function embedGpsExif(
   uri: string,
-  location: GeoLocation
-): Promise<string> {
+  location: GeoLocation,
+  timestamp: number = Date.now()
+): Promise<{ uri: string; status: "embedded" | "failed" | "unsupported" }> {
   try {
     // Read the image file as base64
     const base64 = await readImageAsBase64(uri);
+
+    // piexifjs only supports JPEG. Avoid writing a JPEG payload over another image format.
+    if (!base64.startsWith("/9j/")) {
+      return { uri, status: "unsupported" };
+    }
 
     const dataUri = `data:image/jpeg;base64,${base64}`;
 
@@ -139,7 +172,7 @@ export async function embedGpsExif(
     }
 
     // Build GPS EXIF data
-    const gpsIfd: Record<number, unknown> = {};
+    const gpsIfd: Record<number, unknown> = { ...exifObj.GPS };
 
     // Latitude
     gpsIfd[piexif.GPSIFD.GPSLatitudeRef] = location.latitude >= 0 ? "N" : "S";
@@ -159,18 +192,31 @@ export async function embedGpsExif(
         Math.round(Math.abs(location.altitude) * 100),
         100,
       ];
+    } else {
+      delete gpsIfd[piexif.GPSIFD.GPSAltitudeRef];
+      delete gpsIfd[piexif.GPSIFD.GPSAltitude];
+    }
+
+    if (location.heading != null) {
+      gpsIfd[piexif.GPSIFD.GPSImgDirectionRef] = "T";
+      gpsIfd[piexif.GPSIFD.GPSImgDirection] = [
+        [Math.round((((location.heading % 360) + 360) % 360) * 100), 100],
+      ];
+    } else {
+      delete gpsIfd[piexif.GPSIFD.GPSImgDirectionRef];
+      delete gpsIfd[piexif.GPSIFD.GPSImgDirection];
     }
 
     // Timestamp
-    const now = new Date();
-    gpsIfd[piexif.GPSIFD.GPSDateStamp] = now
+    const capturedAt = new Date(timestamp);
+    gpsIfd[piexif.GPSIFD.GPSDateStamp] = capturedAt
       .toISOString()
       .split("T")[0]
       .replace(/-/g, ":");
     gpsIfd[piexif.GPSIFD.GPSTimeStamp] = [
-      [now.getUTCHours(), 1],
-      [now.getUTCMinutes(), 1],
-      [now.getUTCSeconds(), 1],
+      [capturedAt.getUTCHours(), 1],
+      [capturedAt.getUTCMinutes(), 1],
+      [capturedAt.getUTCSeconds(), 1],
     ];
 
     exifObj.GPS = gpsIfd;
@@ -185,10 +231,9 @@ export async function embedGpsExif(
     // Write binary bytes back to disk (NOT text!)
     await writeImageBinary(uri, newBase64);
 
-    return uri;
+    return { uri, status: "embedded" };
   } catch (error) {
     console.error("Failed to embed GPS EXIF:", error);
-    // Even if embedding fails, do not throw so the captured photo is preserved
-    return uri;
+    return { uri, status: "failed" };
   }
 }
