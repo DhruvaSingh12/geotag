@@ -13,6 +13,7 @@ const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 interface ZoomableImageProps {
   uri: string;
   resizeMode?: "cover" | "contain";
+  fitToBounds?: boolean;
   onSingleTap?: () => void;
   onZoomChange?: (isZoomed: boolean) => void;
 }
@@ -20,6 +21,7 @@ interface ZoomableImageProps {
 export function ZoomableImage({
   uri,
   resizeMode = "cover",
+  fitToBounds = false,
   onSingleTap,
   onZoomChange,
 }: ZoomableImageProps) {
@@ -31,6 +33,8 @@ export function ZoomableImage({
   const translateY = useSharedValue(0);
   const savedTranslateX = useSharedValue(0);
   const savedTranslateY = useSharedValue(0);
+  const containerWidth = useSharedValue(SCREEN_WIDTH);
+  const containerHeight = useSharedValue(SCREEN_HEIGHT);
   const hasNotifiedZoom = useSharedValue(false);
 
   const notifyZoom = useCallback(
@@ -86,10 +90,10 @@ export function ZoomableImage({
         hasNotifiedZoom.value = true;
 
         // Center zoom near tap position, clamped to bounds
-        const maxTranslateX = (SCREEN_WIDTH * (targetScale - 1)) / 2;
-        const maxTranslateY = (SCREEN_HEIGHT * (targetScale - 1)) / 2;
-        const rawX = (SCREEN_WIDTH / 2 - e.x) * (targetScale - 1);
-        const rawY = (SCREEN_HEIGHT / 2 - e.y) * (targetScale - 1);
+        const maxTranslateX = Math.max(0, (containerWidth.value * targetScale - SCREEN_WIDTH) / 2);
+        const maxTranslateY = Math.max(0, (containerHeight.value * targetScale - SCREEN_HEIGHT) / 2);
+        const rawX = (containerWidth.value / 2 - e.x) * (targetScale - 1);
+        const rawY = (containerHeight.value / 2 - e.y) * (targetScale - 1);
         const focusX = Math.min(Math.max(rawX, -maxTranslateX), maxTranslateX);
         const focusY = Math.min(Math.max(rawY, -maxTranslateY), maxTranslateY);
 
@@ -143,8 +147,8 @@ export function ZoomableImage({
     })
     .onUpdate((e) => {
       if (scale.value > 1.05) {
-        const maxTranslateX = (SCREEN_WIDTH * (scale.value - 1)) / 2;
-        const maxTranslateY = (SCREEN_HEIGHT * (scale.value - 1)) / 2;
+        const maxTranslateX = Math.max(0, (containerWidth.value * scale.value - SCREEN_WIDTH) / 2);
+        const maxTranslateY = Math.max(0, (containerHeight.value * scale.value - SCREEN_HEIGHT) / 2);
 
         const nextX = savedTranslateX.value + e.translationX;
         const nextY = savedTranslateY.value + e.translationY;
@@ -164,17 +168,28 @@ export function ZoomableImage({
     Gesture.Exclusive(doubleTapGesture, singleTapGesture)
   );
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: translateX.value },
-      { translateY: translateY.value },
-      { scale: scale.value },
-    ],
-  }));
+  const animatedStyle = useAnimatedStyle(
+    () => ({
+      transform: fitToBounds
+        ? [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }]
+        : [
+            { translateX: translateX.value },
+            { translateY: translateY.value },
+            { scale: scale.value },
+          ],
+    }),
+    [fitToBounds]
+  );
 
   return (
     <GestureDetector gesture={composedGestures}>
-      <Animated.View className="absolute inset-0">
+      <Animated.View
+        className="absolute inset-0"
+        onLayout={(event) => {
+          containerWidth.value = event.nativeEvent.layout.width;
+          containerHeight.value = event.nativeEvent.layout.height;
+        }}
+      >
         <Animated.Image
           source={{ uri }}
           className="absolute inset-0"

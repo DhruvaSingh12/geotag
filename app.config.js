@@ -52,6 +52,7 @@ export default {
     plugins: [
       "expo-router",
       "expo-splash-screen",
+      "expo-sharing",
       [
         "expo-camera",
         {

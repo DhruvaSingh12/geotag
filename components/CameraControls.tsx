@@ -5,10 +5,10 @@ import { Ionicons } from "@expo/vector-icons";
 interface CameraControlsProps {
   isCapturing: boolean;
   zoom?: number;
+  maxZoom?: number;
   onSetZoom?: (zoom: number) => void;
   hasUltraWideLens?: boolean;
   isUltraWideSelected?: boolean;
-  onSelectUltraWide?: () => void;
   showGrid?: boolean;
   onToggleGrid?: () => void;
   flash?: "off" | "on" | "auto";
@@ -21,11 +21,11 @@ interface CameraControlsProps {
 
 export function CameraControls({
   isCapturing,
-  zoom = 0,
+  zoom = 1,
+  maxZoom = 4,
   onSetZoom,
   hasUltraWideLens = false,
   isUltraWideSelected = false,
-  onSelectUltraWide,
   showGrid = false,
   onToggleGrid,
   flash = "off",
@@ -36,10 +36,10 @@ export function CameraControls({
   lastPhotoUri,
 }: CameraControlsProps) {
   const zoomOptions = [
-    ...(hasUltraWideLens ? [{ label: "0.5×", value: 0, ultraWide: true }] : []),
-    { label: "1×", value: 0, ultraWide: false },
-    { label: "2×", value: 0.3, ultraWide: false },
-    { label: "4×", value: 0.6, ultraWide: false },
+    ...(hasUltraWideLens ? [{ label: "0.4×", value: 0.4 }] : []),
+    { label: "1×", value: 1 },
+    ...(maxZoom >= 2 ? [{ label: "2×", value: 2 }] : []),
+    ...(maxZoom >= 4 ? [{ label: "4×", value: 4 }] : []),
   ];
 
   return (
@@ -59,20 +59,14 @@ export function CameraControls({
 
           <View className="flex-row items-center gap-1 rounded-full border border-white/10 bg-[#141519]/90 p-1">
             {zoomOptions.map((option) => {
-            const active = option.ultraWide
-              ? isUltraWideSelected
-              : !isUltraWideSelected && (option.label === "1×"
-                ? zoom < 0.15
-                : option.label === "2×"
-                  ? zoom >= 0.15 && zoom < 0.45
-                  : zoom >= 0.45);
+              const active = option.value === 0.4
+                ? isUltraWideSelected
+                : !isUltraWideSelected && Math.abs(zoom - option.value) < 0.12;
             return (
               <TouchableOpacity
                 key={option.label}
                 className={`h-9 min-w-12 items-center justify-center rounded-full px-3 ${active ? "bg-[#a9c7ff]" : ""}`}
-                onPress={() => option.ultraWide
-                  ? onSelectUltraWide?.()
-                  : onSetZoom(option.value)}
+                onPress={() => onSetZoom(option.value)}
                 activeOpacity={0.78}
                 accessibilityRole="button"
                 accessibilityLabel={`Set zoom to ${option.label}`}

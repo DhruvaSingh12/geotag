@@ -5,21 +5,24 @@ import {
   Modal,
   Alert,
   TouchableOpacity,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  CameraView,
   useCameraPermissions,
-  CameraType,
-  FlashMode as ExpoFlashMode,
-  LensInfo,
 } from "expo-camera";
+import {
+  Camera as VisionCamera,
+  type CameraRef,
+  useCameraDevice,
+  useCameraDevices,
+  usePhotoOutput,
+  CommonResolutions,
+} from "react-native-vision-camera";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { useSharedValue, runOnJS } from "react-native-reanimated";
-import { cssInterop } from "nativewind";
 
 import { useLocation } from "@/hooks/useLocation";
 import { useGeotagStorage } from "@/hooks/useGeotagStorage";
@@ -33,11 +36,23 @@ import { reverseGeocodeDetails } from "@/utils/geocoding";
 import { generateId } from "@/utils/formatters";
 import { CameraFacing, FlashMode, GeotaggedPhoto } from "@/types";
 
-cssInterop(CameraView, { className: "style" });
-
 export default function CameraScreen() {
   const router = useRouter();
-  const cameraRef = useRef<CameraView>(null);
+  const isScreenFocused = useIsFocused();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [photoAspectRatio, setPhotoAspectRatio] = useState<"4:3" | "16:9" | "Full">("4:3");
+  const portraitPhotoRatio = photoAspectRatio === "Full"
+    ? windowWidth / windowHeight
+    : photoAspectRatio === "16:9" ? 9 / 16 : 3 / 4;
+  const previewWidth = Math.min(windowWidth, windowHeight * portraitPhotoRatio);
+  const previewHeight = previewWidth / portraitPhotoRatio;
+  const previewFrameStyle = {
+    position: "absolute" as const,
+    width: previewWidth,
+    height: previewHeight,
+    left: (windowWidth - previewWidth) / 2,
+    top: (windowHeight - previewHeight) / 2,
+  };
 
   // Camera permissions
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -59,15 +74,80 @@ export default function CameraScreen() {
 
   // Geotag storage
   const { lastPhoto, savePhoto } = useGeotagStorage();
+  const fullScreenTargetScale = Math.max(1, Math.ceil(4032 / Math.max(windowWidth, windowHeight)));
+  const photoOutput = usePhotoOutput({
+    targetResolution: photoAspectRatio === "16:9"
+      ? CommonResolutions.UHD_16_9
+      : photoAspectRatio === "Full"
+        ? {
+            width: Math.round(windowWidth * fullScreenTargetScale),
+            height: Math.round(windowHeight * fullScreenTargetScale),
+          }
+        : CommonResolutions.UHD_4_3,
+    containerFormat: "jpeg",
+    quality: 0.9,
+    qualityPrioritization: "quality",
+  });
 
   // Camera settings
   const [facing, setFacing] = useState<CameraFacing>("back");
-  const [availableLenses, setAvailableLenses] = useState<LensInfo[]>([]);
-  const [selectedLens, setSelectedLens] = useState<string | undefined>();
+  const backCameraDevice = useCameraDevice("back", {
+    physicalDevices: ["ultra-wide-angle", "wide-angle", "telephoto"],
+  });
+  const allCameraDevices = useCameraDevices();
+  const frontCameraDevice = useCameraDevice("front");
+  const [selectedLensId, setSelectedLensId] = useState<string | null>(null);
+  const backLensDevices = Array.from(new Map([
+    ...(backCameraDevice?.physicalDevices ?? []),
+    ...allCameraDevices.filter((device) => device.position === "back" && !device.isVirtualDevice),
+    ...(backCameraDevice && !backCameraDevice.isVirtualDevice ? [backCameraDevice] : []),
+  ].filter((device) => device.position === "back" && device.supportsOutput(photoOutput))
+    .map((device) => [device.id, device])).values());
+  const cameraDevice = facing === "back"
+    ? backLensDevices.find((device) => device.id === selectedLensId) ?? backCameraDevice
+    : frontCameraDevice;
+  const [sessionZoomLimits, setSessionZoomLimits] = useState<{
+    deviceId: string;
+    min: number;
+    max: number;
+  } | null>(null);
+  const sortedLensDevices = [...backLensDevices].sort((a, b) => {
+    const order: Record<string, number> = {
+      "wide-angle": 0,
+      "ultra-wide-angle": 1,
+      telephoto: 2,
+    };
+    const typeOrder = (order[a.type] ?? 3) - (order[b.type] ?? 3);
+    if (typeOrder !== 0) return typeOrder;
+    return (a.focalLength ?? 0) - (b.focalLength ?? 0);
+  });
+  const ultraWideLens = sortedLensDevices.find((device) => device.type === "ultra-wide-angle");
+  const hasUltraWideLens = !!ultraWideLens;
+  const isUltraWideSelected = facing === "back" && selectedLensId === ultraWideLens?.id;
+  const switcherLabel = photoAspectRatio;
+  const activeSessionZoomLimits = sessionZoomLimits?.deviceId === cameraDevice?.id
+    ? sessionZoomLimits
+    : null;
+  const minimumZoom = activeSessionZoomLimits?.min ?? cameraDevice?.minZoom ?? 1;
+  const maximumZoom = activeSessionZoomLimits?.max ?? cameraDevice?.maxZoom ?? 4;
   const [flash, setFlash] = useState<FlashMode>("off");
   const [showGrid, setShowGrid] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
-  const [zoom, setZoom] = useState(0);
+  const [zoom, setZoom] = useState(1);
+  const cameraRef = useRef<CameraRef>(null);
+  const previewActiveRef = useRef(false);
+  const zoomRef = useRef(1);
+  const lastNativeZoomAtRef = useRef(0);
+
+  const setDesiredZoom = useCallback((nextZoom: number, applyImmediately = false) => {
+    const clampedZoom = Math.min(Math.max(nextZoom, minimumZoom), maximumZoom);
+    zoomRef.current = clampedZoom;
+    setZoom(clampedZoom);
+    const now = Date.now();
+    if (!previewActiveRef.current || (!applyImmediately && now - lastNativeZoomAtRef.current < 35)) return;
+    lastNativeZoomAtRef.current = now;
+    void cameraRef.current?.controller?.setZoom(clampedZoom).catch(() => undefined);
+  }, [minimumZoom, maximumZoom]);
 
   const zoomAnimRef = useRef<number | null>(null);
 
@@ -80,53 +160,52 @@ export default function CameraScreen() {
       const startZoom = zoom;
       const startTime = Date.now();
       const duration = 180;
+      const clampedTarget = Math.min(Math.max(targetZoom, minimumZoom), maximumZoom);
+      if (previewActiveRef.current) {
+        void cameraRef.current?.startZoomAnimation(clampedTarget, 8).catch(() => undefined);
+      }
 
       const step = () => {
         const elapsed = Date.now() - startTime;
         const t = Math.min(elapsed / duration, 1);
         // Ease out cubic
         const eased = 1 - Math.pow(1 - t, 3);
-        const current = startZoom + (targetZoom - startZoom) * eased;
+        const current = startZoom + (clampedTarget - startZoom) * eased;
+        zoomRef.current = current;
         setZoom(current);
 
         if (t < 1) {
           zoomAnimRef.current = requestAnimationFrame(step);
         } else {
-          setZoom(targetZoom);
+          zoomRef.current = clampedTarget;
+          setZoom(clampedTarget);
           zoomAnimRef.current = null;
         }
       };
 
       zoomAnimRef.current = requestAnimationFrame(step);
     },
-    [zoom]
+    [zoom, minimumZoom, maximumZoom]
   );
 
-  // Pinch-to-zoom on camera viewfinder
-  const savedZoom = useSharedValue(0);
+  // Native multi-camera devices switch physical lenses as the zoom crosses
+  // their optical lens thresholds; manual zoom remains clamped to this device.
+  const savedZoomRef = useRef(1);
   const cameraPinchGesture = Gesture.Pinch()
+    .runOnJS(true)
     .onStart(() => {
-      savedZoom.value = zoom;
+      savedZoomRef.current = zoomRef.current;
     })
     .onUpdate((e) => {
       const newZoom = Math.min(
-        Math.max(savedZoom.value + (e.scale - 1) * 0.45, 0),
-        1
+        Math.max(savedZoomRef.current * e.scale, minimumZoom),
+        maximumZoom
       );
-      runOnJS(setZoom)(newZoom);
+      setDesiredZoom(newZoom);
+    })
+    .onEnd(() => {
+      setDesiredZoom(zoomRef.current, true);
     });
-
-  // Expo exposes selectable physical lenses only on supported platforms.
-  const handleCameraReady = useCallback(async () => {
-    if (!cameraRef.current) return;
-    try {
-      const lenses = await cameraRef.current.getAvailableLensesAsync();
-      setAvailableLenses(lenses);
-    } catch {
-      // Physical lens selection is unavailable on this camera/device.
-      setAvailableLenses([]);
-    }
-  }, []);
 
   // Modals & Panels
   const [showLocationEditor, setShowLocationEditor] = useState(false);
@@ -143,11 +222,35 @@ export default function CameraScreen() {
 
   // Flip camera facing
   const handleFlipCamera = useCallback(() => {
-    setSelectedLens(undefined);
-    setAvailableLenses([]);
-    setZoom(0);
+    setSelectedLensId(null);
+    zoomRef.current = 1;
+    setZoom(1);
     setFacing((prev: CameraFacing) => (prev === "back" ? "front" : "back"));
   }, []);
+
+  const handleTogglePhotoAspectRatio = useCallback(() => {
+    setPhotoAspectRatio((current) => current === "4:3"
+      ? "16:9"
+      : current === "16:9" ? "Full" : "4:3");
+  }, []);
+
+  const handleSetZoom = useCallback((value: number) => {
+    if (value < 0.5 && facing === "back" && ultraWideLens) {
+      previewActiveRef.current = false;
+      setSelectedLensId(ultraWideLens.id);
+      zoomRef.current = 1;
+      setZoom(1);
+      return;
+    }
+    if (isUltraWideSelected) {
+      previewActiveRef.current = false;
+      setSelectedLensId(null);
+      zoomRef.current = value;
+      setZoom(value);
+      return;
+    }
+    animateZoomTo(value);
+  }, [facing, ultraWideLens, isUltraWideSelected, animateZoomTo]);
 
   // Toggle Rule-of-Thirds Grid
   const handleToggleGrid = useCallback(() => {
@@ -156,7 +259,7 @@ export default function CameraScreen() {
 
   // Take photo
   const handleCapture = useCallback(async () => {
-    if (!cameraRef.current || isCapturing) return;
+    if (!cameraDevice || isCapturing) return;
 
     try {
       setIsCapturing(true);
@@ -188,25 +291,16 @@ export default function CameraScreen() {
         return;
       }
 
-      // Take the photo with EXIF enabled and native GPS tags
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.9,
-        exif: true,
-        additionalExif: activeLocation
-          ? {
-              GPSLatitude: activeLocation.latitude,
-              GPSLongitude: activeLocation.longitude,
-              GPSAltitude: activeLocation.altitude ?? undefined,
-            }
-          : undefined,
-      });
-
-      if (!photo) {
-        throw new Error("Failed to capture photo");
-      }
+      const photo = await photoOutput.capturePhotoToFile(
+        { flashMode: flash },
+        {}
+      );
+      const photoUri = photo.filePath.startsWith("file://")
+        ? photo.filePath
+        : `file://${photo.filePath}`;
 
       const timestamp = Date.now();
-      const managedUri = await ensurePhotoInAppStorage(photo.uri);
+      const managedUri = await ensurePhotoInAppStorage(photoUri, "image/jpeg");
 
       // Embed GPS EXIF metadata
       const exifResult = await embedGpsExif(managedUri, activeLocation, timestamp);
@@ -251,20 +345,30 @@ export default function CameraScreen() {
     } finally {
       setIsCapturing(false);
     }
-  }, [cameraRef, isCapturing, location, isManualOverride, address, note, refreshLocation, savePhoto, router]);
+  }, [cameraDevice, photoOutput, flash, isCapturing, location, isManualOverride, address, note, refreshLocation, savePhoto, router]);
 
   // Capture without location fallback
   const captureWithoutLocation = async () => {
-    if (!cameraRef.current) return;
+    if (!cameraDevice) return;
     try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.9 });
-      if (photo) {
-        const managedUri = await ensurePhotoInAppStorage(photo.uri);
-        router.push({
-          pathname: "/preview",
-          params: { uri: managedUri, needsLocation: "true", timestamp: Date.now().toString() },
-        });
-      }
+      const photo = await photoOutput.capturePhotoToFile(
+        { flashMode: flash },
+        {}
+      );
+      const photoUri = photo.filePath.startsWith("file://")
+        ? photo.filePath
+        : `file://${photo.filePath}`;
+      const managedUri = await ensurePhotoInAppStorage(photoUri, "image/jpeg");
+      router.push({
+        pathname: "/preview",
+        params: {
+          uri: managedUri,
+          needsLocation: "true",
+          timestamp: Date.now().toString(),
+          width: photo.width.toString(),
+          height: photo.height.toString(),
+        },
+      });
     } catch (error) {
       console.error("Ungeotagged capture error:", error);
       Alert.alert("Error", "The photo could not be saved. Please try again.");
@@ -342,7 +446,13 @@ export default function CameraScreen() {
       } else {
         router.push({
           pathname: "/preview",
-          params: { uri: managedUri, needsLocation: "true", timestamp: timestamp.toString() },
+          params: {
+            uri: managedUri,
+            needsLocation: "true",
+            timestamp: timestamp.toString(),
+            width: asset.width.toString(),
+            height: asset.height.toString(),
+          },
         });
       }
       }
@@ -383,32 +493,59 @@ export default function CameraScreen() {
     <GestureDetector gesture={cameraPinchGesture}>
       <View className="flex-1 bg-black">
         {/* Fullscreen camera viewfinder */}
-        <CameraView
-          ref={cameraRef}
-          className="absolute inset-0"
-          facing={facing as CameraType}
-          selectedLens={selectedLens}
-          flash={flash as ExpoFlashMode}
-          zoom={zoom}
-          onCameraReady={handleCameraReady}
-          onAvailableLensesChanged={({ lenses }) => setAvailableLenses(lenses)}
-        />
+        <View style={previewFrameStyle}>
+          {cameraDevice ? (
+            <VisionCamera
+              style={{ flex: 1 }}
+              ref={cameraRef}
+              device={cameraDevice}
+              outputs={[photoOutput]}
+              isActive={isScreenFocused && cameraPermission?.granted === true}
+              onPreviewStarted={() => {
+                previewActiveRef.current = true;
+                const controller = cameraRef.current?.controller;
+                if (controller && cameraDevice) {
+                  setSessionZoomLimits({
+                    deviceId: cameraDevice.id,
+                    min: controller.minZoom,
+                    max: controller.maxZoom,
+                  });
+                  const activeZoom = Math.min(
+                    Math.max(zoomRef.current, controller.minZoom),
+                    controller.maxZoom
+                  );
+                  zoomRef.current = activeZoom;
+                  setZoom(activeZoom);
+                  void controller.setZoom(activeZoom).catch(() => undefined);
+                } else {
+                  setDesiredZoom(zoomRef.current, true);
+                }
+              }}
+              onPreviewStopped={() => {
+                previewActiveRef.current = false;
+              }}
+              resizeMode="cover"
+              enableNativeZoomGesture={false}
+              enableNativeTapToFocusGesture
+            />
+          ) : null}
+        </View>
 
       {/* Floating Zoom Indicator Pill */}
-      {zoom > 0.01 && (
+      {Math.abs(zoom - 1) > 0.05 && (
         <View
           pointerEvents="none"
           className="absolute top-[84px] z-40 self-center rounded-[14px] border border-white/15 bg-black/65 px-3 py-1"
         >
           <Text className="text-xs font-bold text-[#facc15]">
-            {(zoom * (4 / 0.6)).toFixed(1)}x
+            {zoom.toFixed(1)}x
           </Text>
         </View>
       )}
 
       {/* Optional Rule-of-Thirds Grid */}
       {showGrid && (
-        <View className="absolute inset-0" pointerEvents="none">
+        <View style={previewFrameStyle} pointerEvents="none">
           {/* Vertical grid lines */}
           <View className="absolute left-1/3 top-0 bottom-0 w-[1px] bg-white/20" />
           <View className="absolute left-2/3 top-0 bottom-0 w-[1px] bg-white/20" />
@@ -433,7 +570,16 @@ export default function CameraScreen() {
             />
 
             {/* Gallery shortcut */}
-            <View className="flex-row items-center gap-1.5">
+            <View className="flex-row items-center gap-2">
+              <TouchableOpacity
+                className="h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55"
+                onPress={handleTogglePhotoAspectRatio}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel={`Photo ratio ${switcherLabel}. Tap to switch ratio.`}
+              >
+                <Text className="text-[11px] font-bold tabular-nums text-white">{switcherLabel}</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md items-center justify-center border border-white/10 active:scale-95"
                 onPress={() => router.push("/gallery")}
@@ -529,19 +675,10 @@ export default function CameraScreen() {
         <CameraControls
           isCapturing={isCapturing}
           zoom={zoom}
-          onSetZoom={(value) => {
-            setSelectedLens(undefined);
-            animateZoomTo(value);
-          }}
-          hasUltraWideLens={availableLenses.some((lens) => /ultra.?wide/i.test(lens.localizedName))}
-          isUltraWideSelected={!!selectedLens && availableLenses.some((lens) => lens.deviceType === selectedLens && /ultra.?wide/i.test(lens.localizedName))}
-          onSelectUltraWide={() => {
-            const ultraWide = availableLenses.find((lens) => /ultra.?wide/i.test(lens.localizedName));
-            if (ultraWide) {
-              setZoom(0);
-              setSelectedLens(ultraWide.deviceType);
-            }
-          }}
+          maxZoom={maximumZoom}
+          onSetZoom={handleSetZoom}
+          hasUltraWideLens={hasUltraWideLens}
+          isUltraWideSelected={isUltraWideSelected}
           showGrid={showGrid}
           onToggleGrid={handleToggleGrid}
           flash={flash}

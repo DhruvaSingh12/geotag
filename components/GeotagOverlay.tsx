@@ -107,7 +107,7 @@ export function GeotagOverlay({
         <View className="ml-1.5 flex-1">
           <View className="flex-row items-center">
             <Text
-              className="text-white text-[11px] font-bold"
+              className="text-[11px] font-bold text-white"
               numberOfLines={1}
             >
               {titleText}
@@ -123,7 +123,7 @@ export function GeotagOverlay({
               <Text className="ml-1 text-[11px]">{flagEmoji}</Text>
             ) : null}
           </View>
-          <Text className="text-gray-200 text-[9px]" numberOfLines={1}>
+          <Text className="text-[9px] text-gray-200" numberOfLines={1}>
             {coordsText}
           </Text>
         </View>
@@ -145,8 +145,8 @@ export function GeotagOverlay({
             onError={() => setTileError(true)}
           />
         ) : (
-          <View className="w-full h-full bg-zinc-800 items-center justify-center">
-            <View className="w-8 h-8 rounded-full bg-zinc-700/80 items-center justify-center">
+          <View className="w-full h-full items-center justify-center bg-zinc-800">
+            <View className="w-8 h-8 rounded-full items-center justify-center bg-zinc-700/80">
               <Ionicons name="location-outline" size={16} color="#ffffff" />
             </View>
           </View>

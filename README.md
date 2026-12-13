@@ -35,5 +35,5 @@
 - **File System & Storage**: `expo-file-system`, `@react-native-async-storage/async-storage`
 - **Media & Gallery**: `expo-media-library`, `expo-image-picker`
 - **EXIF**: `piexifjs`
-- **Icons**: `lucide-react-native`
+- **Icons**: `@expo/vector-icons`
 - **Gestures & Animations**: `react-native-gesture-handler`, `react-native-reanimated`, `react-native-worklets`

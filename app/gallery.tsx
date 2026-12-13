@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -8,10 +8,16 @@ import {
   TouchableOpacity,
   Alert,
   TextInput,
+  ActivityIndicator,
+  Dimensions,
+  PixelRatio,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import * as MediaLibrary from "expo-media-library";
+import * as LegacyMediaLibrary from "expo-media-library/legacy";
+import { captureRef, releaseCapture } from "react-native-view-shot";
 import { Ionicons } from "@expo/vector-icons";
 
 import { useGeotagStorage } from "@/hooks/useGeotagStorage";
@@ -22,8 +28,10 @@ import { deleteManagedPhoto, ensurePhotoInAppStorage } from "@/utils/photoFiles"
 import { reverseGeocodeDetails } from "@/utils/geocoding";
 import { useLocation } from "@/hooks/useLocation";
 import { getGalleryViewState, setGalleryViewState } from "@/utils/galleryNavigation";
+import { GeotagOverlay } from "@/components/GeotagOverlay";
 
 const COLUMN_COUNT = 3;
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 interface AlbumGroup {
   id: string;
@@ -52,6 +60,13 @@ export default function GalleryScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<Set<string>>(() => new Set());
+  const [isBatchProcessing, setIsBatchProcessing] = useState(false);
+  const [batchProgress, setBatchProgress] = useState(0);
+  const [batchExportPhoto, setBatchExportPhoto] = useState<GeotaggedPhoto | null>(null);
+  const [batchExportSize, setBatchExportSize] = useState<{ width: number; height: number } | null>(null);
+  const batchExportRef = useRef<React.ComponentRef<typeof View>>(null);
+  const batchExportLoaded = useRef(false);
+  const batchExportLaidOut = useRef(false);
 
   useEffect(() => {
     setGalleryViewState({ tab: selectedTab, albumId: activeAlbumId });
@@ -246,6 +261,71 @@ export default function GalleryScreen() {
     );
   };
 
+  const captureGeotaggedPhoto = async (photo: GeotaggedPhoto) => {
+    if (!photo.location) return photo.uri;
+    const dimensions = await new Promise<{ width: number; height: number }>((resolve, reject) => {
+      Image.getSize(photo.uri, (width, height) => resolve({ width, height }), reject);
+    });
+    batchExportLoaded.current = false;
+    batchExportLaidOut.current = false;
+    setBatchExportSize(dimensions);
+    setBatchExportPhoto(photo);
+    const startedAt = Date.now();
+    while (!batchExportLoaded.current || !batchExportLaidOut.current) {
+      if (Date.now() - startedAt > 15000) throw new Error("Image export timed out");
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const uri = await captureRef(batchExportRef, { format: "jpg", quality: 1, result: "tmpfile" });
+    await embedGpsExif(uri, photo.location, photo.timestamp);
+    setBatchExportPhoto(null);
+    setBatchExportSize(null);
+    return uri;
+  };
+
+  const handleSaveSelected = async () => {
+    const selected = photos.filter((photo) => selectedPhotoIds.has(photo.id));
+    if (!selected.length || isBatchProcessing) return;
+    setIsBatchProcessing(true);
+    setBatchProgress(0);
+    const temporaryUris: string[] = [];
+    try {
+      let permission = await MediaLibrary.requestPermissionsAsync(false, ["photo"]).catch(() => null);
+      if (!permission?.granted && permission?.status !== "granted") {
+        permission = await LegacyMediaLibrary.requestPermissionsAsync().catch(() => null);
+      }
+      if (!permission?.granted && permission?.status !== "granted") {
+        Alert.alert("Permission denied", "Photo library access is required to save photos.");
+        return;
+      }
+      let saved = 0;
+      for (const [index, photo] of selected.entries()) {
+        const uri = photo.location ? await captureGeotaggedPhoto(photo) : photo.uri;
+        if (uri !== photo.uri) temporaryUris.push(uri);
+        const managedUri = await ensurePhotoInAppStorage(uri, "image/jpeg");
+        if (managedUri !== uri) temporaryUris.push(uri);
+        try {
+          if (typeof MediaLibrary.Asset?.create === "function") await MediaLibrary.Asset.create(managedUri);
+          else await LegacyMediaLibrary.createAssetAsync(managedUri);
+        } catch {
+          await LegacyMediaLibrary.saveToLibraryAsync(managedUri);
+        }
+        saved++;
+        setBatchProgress(index + 1);
+      }
+      Alert.alert("Saved", `${saved} ${saved === 1 ? "photo was" : "photos were"} saved to your device gallery.`);
+      exitSelectionMode();
+    } catch (error) {
+      console.error("Batch save failed:", error);
+      Alert.alert("Save failed", "Some selected photos could not be saved.");
+    } finally {
+      temporaryUris.forEach((uri) => releaseCapture(uri));
+      setBatchExportPhoto(null);
+      setBatchExportSize(null);
+      setIsBatchProcessing(false);
+    }
+  };
+
   // Open photo in preview
   const handlePhotoPress = (photo: GeotaggedPhoto) => {
     if (isSelectionMode) {
@@ -434,6 +514,54 @@ export default function GalleryScreen() {
 
   return (
     <View className="flex-1 bg-[#0c0d10]">
+      {batchExportPhoto && batchExportSize ? (() => {
+        const isLandscape = batchExportSize.width > batchExportSize.height;
+        const displayScale = Math.min(SCREEN_WIDTH / batchExportSize.width, SCREEN_HEIGHT / batchExportSize.height);
+        const displayWidth = batchExportSize.width * displayScale;
+        const exportWidth = batchExportSize.width / PixelRatio.get();
+        const exportHeight = batchExportSize.height / PixelRatio.get();
+        const exportScale = exportWidth / displayWidth;
+        const stripHeight = isLandscape ? 130 * exportScale : 0;
+        const canvasHeight = exportHeight + stripHeight;
+        const overlayWidth = Math.max(80, displayWidth - 32);
+        return (
+          <View
+            ref={batchExportRef}
+            className="absolute overflow-hidden"
+            style={{ left: 0, top: 0, width: exportWidth, height: canvasHeight, zIndex: -1 }}
+            collapsable={false}
+            pointerEvents="none"
+          >
+            {stripHeight > 0 ? <View className="absolute bottom-0 left-0 bg-black" style={{ width: exportWidth, height: stripHeight }} /> : null}
+            <Image
+              source={{ uri: batchExportPhoto.uri }}
+              style={{ position: "absolute", left: 0, top: 0, width: exportWidth, height: exportHeight }}
+              resizeMode="stretch"
+              onLayout={() => { batchExportLaidOut.current = true; }}
+              onLoad={() => { batchExportLoaded.current = true; }}
+            />
+            {batchExportPhoto.location ? (
+              <View
+                className="absolute"
+                style={{
+                  width: overlayWidth,
+                  left: (exportWidth - overlayWidth) / 2,
+                  bottom: (isLandscape ? 8 : 4) * exportScale + 55 * (exportScale - 1),
+                  transform: [{ scale: exportScale }],
+                }}
+              >
+                <GeotagOverlay
+                  location={batchExportPhoto.location}
+                  address={batchExportPhoto.address}
+                  addressDetails={batchExportPhoto.addressDetails}
+                  note={batchExportPhoto.note}
+                  timestamp={batchExportPhoto.timestamp}
+                />
+              </View>
+            ) : null}
+          </View>
+        );
+      })() : null}
       <SafeAreaView className="flex-1" edges={["top", "bottom"]}>
         {/* Top Header Bar */}
         <View
@@ -452,10 +580,10 @@ export default function GalleryScreen() {
                   <Ionicons name="close" size={24} color="#f0f1f4" />
                 </TouchableOpacity>
                 <Text className="text-[17px] font-semibold text-white">
-                  {selectedPhotoIds.size} selected
+                  {isBatchProcessing ? `${batchProgress} / ${selectedPhotoIds.size}` : `${selectedPhotoIds.size} selected`}
                 </Text>
               </View>
-              <View className="flex-row items-center gap-5">
+              <View className="flex-row items-center gap-3">
                 <TouchableOpacity onPress={toggleSelectAll} accessibilityRole="button">
                   <Text className="text-[13px] font-semibold text-[#c3d7ff]">
                     {visiblePhotos.length > 0 && visiblePhotos.every((photo) => selectedPhotoIds.has(photo.id))
@@ -464,8 +592,17 @@ export default function GalleryScreen() {
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
+                  onPress={handleSaveSelected}
+                  disabled={selectedPhotoIds.size === 0 || isBatchProcessing}
+                  className="h-10 w-9 items-center justify-center"
+                  accessibilityRole="button"
+                  accessibilityLabel="Save selected photos to device gallery"
+                >
+                  {isBatchProcessing ? <ActivityIndicator size="small" color="#c3d7ff" /> : <Ionicons name="download-outline" size={21} color={selectedPhotoIds.size ? "#c3d7ff" : "#686d76"} />}
+                </TouchableOpacity>
+                <TouchableOpacity
                   onPress={handleDeleteSelected}
-                  disabled={selectedPhotoIds.size === 0}
+                  disabled={selectedPhotoIds.size === 0 || isBatchProcessing}
                   className="h-10 w-10 items-center justify-center"
                   accessibilityRole="button"
                   accessibilityLabel="Delete selected photos"

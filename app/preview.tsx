@@ -1,16 +1,16 @@
-import React, { useState, useRef, useMemo } from "react";
+import React, { useState, useRef, useMemo, useEffect } from "react";
 import {
   View,
   Text,
   Image,
   TouchableOpacity,
-  Share,
   Alert,
   Modal,
   Linking,
   ActivityIndicator,
   Dimensions,
   FlatList,
+  PixelRatio,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from "react-native";
@@ -19,6 +19,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import * as MediaLibrary from "expo-media-library";
 import * as LegacyMediaLibrary from "expo-media-library/legacy";
 import * as Location from "expo-location";
+import * as Sharing from "expo-sharing";
 import { Ionicons } from "@expo/vector-icons";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 
@@ -36,7 +37,7 @@ import {
 import { GeoLocation, GeotaggedPhoto } from "@/types";
 import { setGalleryViewState } from "@/utils/galleryNavigation";
 
-const { width: SCREEN_WIDTH } = Dimensions.get("window");
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 function formatDetailsDate(timestamp: number): string {
   const date = new Date(timestamp);
@@ -77,10 +78,14 @@ function formatDetailsDate(timestamp: number): string {
 
 export default function PreviewScreen() {
   const router = useRouter();
-  const activeSlideRef = useRef<React.ComponentRef<typeof View>>(null);
+  const exportFrameRef = useRef<React.ComponentRef<typeof View>>(null);
+  const exportImageLoadedRef = useRef(false);
+  const exportImageLaidOutRef = useRef(false);
   const params = useLocalSearchParams<{
     photoId?: string;
     uri: string;
+    width?: string;
+    height?: string;
     needsLocation?: string;
     timestamp?: string;
     returnTab?: string;
@@ -106,9 +111,11 @@ export default function PreviewScreen() {
       uri: params.uri,
       timestamp: Number(params.timestamp) || Date.now(),
       location: { latitude: 0, longitude: 0 },
+      width: Number(params.width) || undefined,
+      height: Number(params.height) || undefined,
     };
     return [routePhoto, ...photos];
-  }, [photos, params.photoId, params.uri, params.timestamp]);
+  }, [photos, params.photoId, params.uri, params.timestamp, params.width, params.height]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -118,11 +125,58 @@ export default function PreviewScreen() {
   const [showInfoSheet, setShowInfoSheet] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isCurrentPhotoZoomed, setIsCurrentPhotoZoomed] = useState(false);
+  const [measuredImageSizes, setMeasuredImageSizes] = useState<Record<string, { width: number; height: number }>>({});
+  const measuredImageSizesRef = useRef<Record<string, { width: number; height: number }>>({});
+  const requestedImageSizesRef = useRef(new Set<string>());
 
   const flatListRef = useRef<FlatList<GeotaggedPhoto>>(null);
 
   // Active photo being viewed
   const currentPhoto = displayPhotos[activeIndex] || displayPhotos[0];
+
+  useEffect(() => {
+    const preloadStart = Math.max(0, activeIndex - 1);
+    const preloadEnd = Math.min(displayPhotos.length, activeIndex + 4);
+    displayPhotos.slice(preloadStart, preloadEnd).forEach((photo) => {
+      if (!photo.uri || requestedImageSizesRef.current.has(photo.uri)) return;
+      requestedImageSizesRef.current.add(photo.uri);
+      Image.getSize(
+        photo.uri,
+        (width, height) => {
+          const size = { width, height };
+          measuredImageSizesRef.current[photo.uri] = size;
+          setMeasuredImageSizes((current) => ({ ...current, [photo.uri]: size }));
+        },
+        () => {
+          const size = {
+            width: photo.width ?? SCREEN_WIDTH,
+            height: photo.height ?? SCREEN_HEIGHT,
+          };
+          measuredImageSizesRef.current[photo.uri] = size;
+          setMeasuredImageSizes((current) => ({ ...current, [photo.uri]: size }));
+        }
+      );
+    });
+  }, [displayPhotos, activeIndex]);
+
+  const photoWidth =
+    measuredImageSizes[currentPhoto?.uri ?? ""]?.width ?? currentPhoto?.width ?? SCREEN_WIDTH;
+  const photoHeight =
+    measuredImageSizes[currentPhoto?.uri ?? ""]?.height ?? currentPhoto?.height ?? SCREEN_HEIGHT;
+  const displayedPhotoScale = Math.min(
+    SCREEN_WIDTH / photoWidth,
+    SCREEN_HEIGHT / photoHeight
+  );
+  const displayedPhotoWidth = photoWidth * displayedPhotoScale;
+  const exportWidth = photoWidth / PixelRatio.get();
+  const exportImageHeight = photoHeight / PixelRatio.get();
+  const exportScale = exportWidth / displayedPhotoWidth;
+  const exportOverlayWidth = Math.max(80, displayedPhotoWidth - 32);
+  const isCurrentPhotoLandscape = photoWidth > photoHeight;
+  const landscapeExportStripHeight = isCurrentPhotoLandscape && currentPhoto?.location && currentPhoto.id !== "temp"
+    ? 130 * exportScale
+    : 0;
+  const exportCanvasHeight = exportImageHeight + landscapeExportStripHeight;
   // Street map tile URL for Info Sheet
   const streetMapUrl = useMemo(() => {
     if (!currentPhoto?.location || currentPhoto.id === "temp") return null;
@@ -147,7 +201,24 @@ export default function PreviewScreen() {
     if (!currentPhoto) return;
     let capturedExportUri: string | null = null;
     try {
+      if (!measuredImageSizesRef.current[currentPhoto.uri]) {
+        const size = await new Promise<{ width: number; height: number }>(
+          (resolve, reject) => {
+            Image.getSize(
+              currentPhoto.uri,
+              (width, height) => resolve({ width, height }),
+              reject
+            );
+          }
+        );
+        measuredImageSizesRef.current[currentPhoto.uri] = size;
+        requestedImageSizesRef.current.add(currentPhoto.uri);
+        setMeasuredImageSizes((current) => ({ ...current, [currentPhoto.uri]: size }));
+      }
+
       setIsSaving(true);
+      exportImageLoadedRef.current = false;
+      exportImageLaidOutRef.current = false;
 
       // Check / request photo library permissions
       let hasPermission = false;
@@ -179,11 +250,19 @@ export default function PreviewScreen() {
       // source photo untouched so the preview does not show a duplicate card.
       const hasVisibleGeotag = !!currentPhoto.location && currentPhoto.id !== "temp";
       if (hasVisibleGeotag) {
-        // Give the saving state a frame to show the label in the export view.
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        const waitStartedAt = Date.now();
+        while (!exportImageLoadedRef.current || !exportImageLaidOutRef.current) {
+          if (Date.now() - waitStartedAt > 15000) {
+            throw new Error("The full-resolution photo was not ready to export.");
+          }
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
       }
       const exportUri = hasVisibleGeotag
-        ? await captureRef(activeSlideRef, {
+        ? await captureRef(exportFrameRef, {
             format: "jpg",
             quality: 1,
             result: "tmpfile",
@@ -241,22 +320,71 @@ export default function PreviewScreen() {
 
   // Share active photo
   const handleShare = async () => {
-    if (!currentPhoto) return;
+    if (!currentPhoto || isSaving) return;
+    let capturedShareUri: string | null = null;
     try {
-      const mapLink = currentPhoto.location
-        ? `\nMap: https://www.google.com/maps/search/?api=1&query=${currentPhoto.location.latitude},${currentPhoto.location.longitude}`
-        : "";
+      const hasVisibleGeotag = !!currentPhoto.location && currentPhoto.id !== "temp";
+      let shareUri = currentPhoto.uri;
 
-      const message = `${currentPhoto.note ? `[${currentPhoto.note}] ` : ""}${
-        currentPhoto.address || "Geotagged Photo"
-      }${currentPhoto.id === "temp" ? "" : mapLink}`;
+      if (hasVisibleGeotag) {
+        if (!measuredImageSizesRef.current[currentPhoto.uri]) {
+          const size = await new Promise<{ width: number; height: number }>(
+            (resolve, reject) => {
+              Image.getSize(
+                currentPhoto.uri,
+                (width, height) => resolve({ width, height }),
+                reject
+              );
+            }
+          );
+          measuredImageSizesRef.current[currentPhoto.uri] = size;
+          requestedImageSizesRef.current.add(currentPhoto.uri);
+          setMeasuredImageSizes((current) => ({ ...current, [currentPhoto.uri]: size }));
+        }
 
-      await Share.share({
-        url: currentPhoto.uri,
-        message,
+        exportImageLoadedRef.current = false;
+        exportImageLaidOutRef.current = false;
+        setIsSaving(true);
+
+        const waitStartedAt = Date.now();
+        while (!exportImageLoadedRef.current || !exportImageLaidOutRef.current) {
+          if (Date.now() - waitStartedAt > 15000) {
+            throw new Error("The geotagged image was not ready to share.");
+          }
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        }
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
+
+        shareUri = await captureRef(exportFrameRef, {
+          format: "jpg",
+          quality: 1,
+          result: "tmpfile",
+        });
+        capturedShareUri = shareUri;
+        await embedGpsExif(shareUri, currentPhoto.location!, currentPhoto.timestamp);
+      }
+
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert("Sharing unavailable", "Image sharing is not available on this device.");
+        return;
+      }
+
+      const mimeType = shareUri.toLowerCase().split(/[?#]/, 1)[0].endsWith(".png")
+        ? "image/png"
+        : "image/jpeg";
+      await Sharing.shareAsync(shareUri, {
+        mimeType,
+        dialogTitle: "Share geotagged photo",
+        UTI: mimeType === "image/png" ? "public.png" : "public.jpeg",
       });
-    } catch {
-      // ignore
+    } catch (error) {
+      console.error("Share photo error:", error);
+      Alert.alert("Share failed", "The geotagged image could not be shared.");
+    } finally {
+      if (capturedShareUri) releaseCapture(capturedShareUri);
+      setIsSaving(false);
     }
   };
 
@@ -377,24 +505,62 @@ export default function PreviewScreen() {
   };
 
   // Render fullscreen slide with pinch-to-zoom, double-tap zoom & pan
-  const renderItem = ({ item }: { item: GeotaggedPhoto }) => (
+  const renderItem = ({ item }: { item: GeotaggedPhoto }) => {
+    const measuredSize = measuredImageSizes[item.uri];
+    const hasMeasuredDimensions = !!measuredSize;
+    const itemWidth = measuredSize?.width ?? item.width ?? SCREEN_WIDTH;
+    const itemHeight = measuredSize?.height ?? item.height ?? SCREEN_HEIGHT;
+    const isLandscape = itemWidth > itemHeight;
+    const hasGeotag = !!item.location && item.id !== "temp";
+    const landscapeTagStripHeight = isLandscape && hasGeotag ? 130 : 0;
+    const itemScale = Math.min(
+      SCREEN_WIDTH / itemWidth,
+      (SCREEN_HEIGHT - landscapeTagStripHeight) / itemHeight
+    );
+    const itemFrameWidth = itemWidth * itemScale;
+    const itemFrameHeight = itemHeight * itemScale;
+    const itemCanvasHeight = itemFrameHeight + landscapeTagStripHeight;
+    const itemOverlayScale = Math.min(1, Math.max(0.35, (itemFrameHeight - 20) / 110));
+
+    return (
     <View
-      ref={item.id === currentPhoto?.id ? activeSlideRef : undefined}
       className="h-screen w-screen bg-black"
       collapsable={false}
     >
-      <ZoomableImage
-        uri={item.uri}
-        resizeMode="cover"
-        onSingleTap={() => setControlsVisible((prev) => !prev)}
-        onZoomChange={setIsCurrentPhotoZoomed}
-      />
+      <View
+        className="absolute"
+        style={{
+          width: itemFrameWidth,
+          height: itemCanvasHeight,
+          left: (SCREEN_WIDTH - itemFrameWidth) / 2,
+          top: (SCREEN_HEIGHT - itemCanvasHeight) / 2,
+          backgroundColor: "#000000",
+        }}
+        collapsable={false}
+      >
+        {hasMeasuredDimensions ? (
+          <View
+            className="absolute left-0 top-0"
+            style={{ width: itemFrameWidth, height: itemFrameHeight }}
+          >
+            <ZoomableImage
+              uri={item.uri}
+              resizeMode="contain"
+              fitToBounds={isSaving}
+              onSingleTap={() => setControlsVisible((prev) => !prev)}
+              onZoomChange={setIsCurrentPhotoZoomed}
+            />
+          </View>
+        ) : null}
 
-      {/* Geotag Overlay on the photo (shifted lower towards bottom, hidden while zoomed) */}
-      {item.location && item.id !== "temp" && (!isCurrentPhotoZoomed || isSaving) && (
+        {hasMeasuredDimensions && item.location && item.id !== "temp" && (
         <View
-          className={`absolute left-4 right-4 z-10 ${isSaving ? "bottom-4" : controlsVisible ? "bottom-[78px]" : "bottom-7"}`}
-          pointerEvents="box-none"
+          className="absolute left-4 right-4 z-40"
+          pointerEvents="none"
+          style={{
+            bottom: isLandscape ? 8 : 4,
+            transform: [{ scale: isSaving ? itemOverlayScale : 1 }],
+          }}
         >
           <GeotagOverlay
             location={item.location}
@@ -405,8 +571,10 @@ export default function PreviewScreen() {
           />
         </View>
       )}
+      </View>
     </View>
-  );
+    );
+  };
 
   return (
     <View className="flex-1 bg-black">
@@ -417,6 +585,7 @@ export default function PreviewScreen() {
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
         horizontal
+        style={{ zIndex: 1 }}
         pagingEnabled
         scrollEnabled={!isCurrentPhotoZoomed}
         showsHorizontalScrollIndicator={false}
@@ -428,6 +597,64 @@ export default function PreviewScreen() {
           index,
         })}
       />
+
+      {isSaving && currentPhoto?.location && currentPhoto.id !== "temp" ? (
+        <View
+          ref={exportFrameRef}
+          className="absolute overflow-hidden"
+          style={{
+            left: 0,
+            top: 0,
+            width: exportWidth,
+            height: exportCanvasHeight,
+            zIndex: 0,
+          }}
+          collapsable={false}
+          pointerEvents="none"
+        >
+          {landscapeExportStripHeight > 0 ? (
+            <View
+              className="absolute left-0 bottom-0"
+              style={{ width: exportWidth, height: landscapeExportStripHeight, backgroundColor: "#000000" }}
+            />
+          ) : null}
+          <Image
+            source={{ uri: currentPhoto.uri }}
+            style={{
+              position: "absolute",
+              left: 0,
+              top: 0,
+              width: exportWidth,
+              height: exportImageHeight,
+            }}
+            resizeMode="stretch"
+            onLayout={() => {
+              exportImageLaidOutRef.current = true;
+            }}
+            onLoad={() => {
+              exportImageLoadedRef.current = true;
+            }}
+          />
+          <View
+            className="absolute"
+            style={{
+              width: exportOverlayWidth,
+              left: (exportWidth - exportOverlayWidth) / 2,
+              bottom: (isCurrentPhotoLandscape ? 8 : 4) * exportScale + 55 * (exportScale - 1),
+              transform: [{ scale: exportScale }],
+            }}
+            pointerEvents="none"
+          >
+            <GeotagOverlay
+              location={currentPhoto.location}
+              address={currentPhoto.address}
+              addressDetails={currentPhoto.addressDetails}
+              note={currentPhoto.note}
+              timestamp={currentPhoto.timestamp || Date.now()}
+            />
+          </View>
+        </View>
+      ) : null}
 
       {/* Top Header Bar (Samsung One UI: minimal < and pill) */}
       {controlsVisible && (
@@ -513,6 +740,7 @@ export default function PreviewScreen() {
             {/* Share */}
             <TouchableOpacity
               onPress={handleShare}
+              disabled={isSaving}
               activeOpacity={0.7}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
