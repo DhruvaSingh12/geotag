@@ -13,6 +13,7 @@ import {
   PixelRatio,
   NativeSyntheticEvent,
   NativeScrollEvent,
+  PanResponder,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -123,6 +124,27 @@ export default function PreviewScreen() {
     params.needsLocation === "true"
   );
   const [showInfoSheet, setShowInfoSheet] = useState(false);
+  const previewPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, gestureState) =>
+        gestureState.y0 > SCREEN_HEIGHT - 180 &&
+        gestureState.dy < -12 &&
+        Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.2,
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy < -60 || gestureState.vy < -0.65) setShowInfoSheet(true);
+      },
+    })
+  ).current;
+  const infoSheetPanResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, gestureState) =>
+        gestureState.dy > 12 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.15,
+      onPanResponderRelease: (_, gestureState) => {
+        if (gestureState.dy > 60 || gestureState.vy > 0.65) setShowInfoSheet(false);
+      },
+      onPanResponderTerminationRequest: () => false,
+    })
+  ).current;
   const [isSaving, setIsSaving] = useState(false);
   const [isCurrentPhotoZoomed, setIsCurrentPhotoZoomed] = useState(false);
   const [measuredImageSizes, setMeasuredImageSizes] = useState<Record<string, { width: number; height: number }>>({});
@@ -577,7 +599,7 @@ export default function PreviewScreen() {
   };
 
   return (
-    <View className="flex-1 bg-black">
+    <View {...previewPanResponder.panHandlers} className="flex-1 bg-black">
       {/* Horizontal Swipe FlatList to explore images (disabled when zoomed in) */}
       <FlatList
         ref={flatListRef}
@@ -789,7 +811,10 @@ export default function PreviewScreen() {
         animationType="slide"
         onRequestClose={() => setShowInfoSheet(false)}
       >
-        <View className="flex-1 bg-black/45">
+        <View
+          {...infoSheetPanResponder.panHandlers}
+          className="flex-1 bg-black/45"
+        >
           {/* Top backdrop showing preview image, tap to dismiss */}
           <TouchableOpacity
             className="flex-1"
@@ -798,9 +823,7 @@ export default function PreviewScreen() {
           />
 
           {/* Bottom Info Sheet (Pure black #000 matching Samsung One UI) */}
-          <View className="rounded-t-[28px] border-t border-white/[0.08] bg-black px-[22px] pb-8 pt-[10px]">
-            {/* Grab handle bar */}
-            <View className="mb-4 h-1 w-9 self-center rounded-full bg-white/25" />
+          <View className="rounded-t-[28px] border-t border-white/[0.08] bg-black px-[22px] pb-8 pt-5">
 
             {/* Line 1: Date & Time on left, 'Edit' in blue on right */}
             <View className="mb-1 flex-row items-center justify-between">

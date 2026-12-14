@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -20,6 +20,8 @@ import {
   CommonResolutions,
 } from "react-native-vision-camera";
 import * as ImagePicker from "expo-image-picker";
+import * as MediaLibrary from "expo-media-library";
+import * as LegacyMediaLibrary from "expo-media-library/legacy";
 import { useIsFocused, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -134,8 +136,10 @@ export default function CameraScreen() {
   const [showGrid, setShowGrid] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [focusPoint, setFocusPoint] = useState<{ x: number; y: number } | null>(null);
   const cameraRef = useRef<CameraRef>(null);
   const previewActiveRef = useRef(false);
+  const focusIndicatorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zoomRef = useRef(1);
   const lastNativeZoomAtRef = useRef(0);
 
@@ -206,6 +210,23 @@ export default function CameraScreen() {
     .onEnd(() => {
       setDesiredZoom(zoomRef.current, true);
     });
+
+  const cameraFocusGesture = Gesture.Tap()
+    .runOnJS(true)
+    .onEnd((event, succeeded) => {
+      if (!succeeded || !previewActiveRef.current) return;
+      const point = { x: event.x, y: event.y };
+      setFocusPoint(point);
+      if (focusIndicatorTimerRef.current) clearTimeout(focusIndicatorTimerRef.current);
+      focusIndicatorTimerRef.current = setTimeout(() => setFocusPoint(null), 1000);
+      void cameraRef.current?.focusTo(point).catch(() => undefined);
+    });
+
+  cameraPinchGesture.simultaneousWithExternalGesture(cameraFocusGesture);
+
+  useEffect(() => () => {
+    if (focusIndicatorTimerRef.current) clearTimeout(focusIndicatorTimerRef.current);
+  }, []);
 
   // Modals & Panels
   const [showLocationEditor, setShowLocationEditor] = useState(false);
@@ -326,11 +347,6 @@ export default function CameraScreen() {
         throw error;
       }
 
-      // Navigate to preview screen
-      router.push({
-        pathname: "/preview",
-        params: { photoId: newPhoto.id, uri: managedUri },
-      });
       if (exifResult.status !== "embedded") {
         Alert.alert(
           "Photo saved",
@@ -349,7 +365,8 @@ export default function CameraScreen() {
 
   // Capture without location fallback
   const captureWithoutLocation = async () => {
-    if (!cameraDevice) return;
+    if (!cameraDevice || isCapturing) return;
+    setIsCapturing(true);
     try {
       const photo = await photoOutput.capturePhotoToFile(
         { flashMode: flash },
@@ -359,19 +376,25 @@ export default function CameraScreen() {
         ? photo.filePath
         : `file://${photo.filePath}`;
       const managedUri = await ensurePhotoInAppStorage(photoUri, "image/jpeg");
-      router.push({
-        pathname: "/preview",
-        params: {
-          uri: managedUri,
-          needsLocation: "true",
-          timestamp: Date.now().toString(),
-          width: photo.width.toString(),
-          height: photo.height.toString(),
-        },
-      });
+      let permission = await MediaLibrary.requestPermissionsAsync(false, ["photo"]).catch(() => null);
+      if (!permission?.granted && permission?.status !== "granted") {
+        permission = await LegacyMediaLibrary.requestPermissionsAsync().catch(() => null);
+      }
+      if (!permission?.granted && permission?.status !== "granted") {
+        Alert.alert("Photo captured", "Enable photo library access to save this image to your device gallery.");
+        return;
+      }
+      try {
+        if (typeof MediaLibrary.Asset?.create === "function") await MediaLibrary.Asset.create(managedUri);
+        else await LegacyMediaLibrary.createAssetAsync(managedUri);
+      } catch {
+        await LegacyMediaLibrary.saveToLibraryAsync(managedUri);
+      }
     } catch (error) {
       console.error("Ungeotagged capture error:", error);
       Alert.alert("Error", "The photo could not be saved. Please try again.");
+    } finally {
+      setIsCapturing(false);
     }
   };
 
@@ -495,39 +518,52 @@ export default function CameraScreen() {
         {/* Fullscreen camera viewfinder */}
         <View style={previewFrameStyle}>
           {cameraDevice ? (
-            <VisionCamera
-              style={{ flex: 1 }}
-              ref={cameraRef}
-              device={cameraDevice}
-              outputs={[photoOutput]}
-              isActive={isScreenFocused && cameraPermission?.granted === true}
-              onPreviewStarted={() => {
-                previewActiveRef.current = true;
-                const controller = cameraRef.current?.controller;
-                if (controller && cameraDevice) {
-                  setSessionZoomLimits({
-                    deviceId: cameraDevice.id,
-                    min: controller.minZoom,
-                    max: controller.maxZoom,
-                  });
-                  const activeZoom = Math.min(
-                    Math.max(zoomRef.current, controller.minZoom),
-                    controller.maxZoom
-                  );
-                  zoomRef.current = activeZoom;
-                  setZoom(activeZoom);
-                  void controller.setZoom(activeZoom).catch(() => undefined);
-                } else {
-                  setDesiredZoom(zoomRef.current, true);
-                }
-              }}
-              onPreviewStopped={() => {
-                previewActiveRef.current = false;
-              }}
-              resizeMode="cover"
-              enableNativeZoomGesture={false}
-              enableNativeTapToFocusGesture
-            />
+            <GestureDetector gesture={cameraFocusGesture}>
+              <View className="flex-1" collapsable={false}>
+                <VisionCamera
+                  style={{ flex: 1 }}
+                  ref={cameraRef}
+                  device={cameraDevice}
+                  outputs={[photoOutput]}
+                  isActive={isScreenFocused && cameraPermission?.granted === true}
+                  onPreviewStarted={() => {
+                    previewActiveRef.current = true;
+                    const controller = cameraRef.current?.controller;
+                    if (controller && cameraDevice) {
+                      setSessionZoomLimits({
+                        deviceId: cameraDevice.id,
+                        min: controller.minZoom,
+                        max: controller.maxZoom,
+                      });
+                      const activeZoom = Math.min(
+                        Math.max(zoomRef.current, controller.minZoom),
+                        controller.maxZoom
+                      );
+                      zoomRef.current = activeZoom;
+                      setZoom(activeZoom);
+                      void controller.setZoom(activeZoom).catch(() => undefined);
+                    } else {
+                      setDesiredZoom(zoomRef.current, true);
+                    }
+                  }}
+                  onPreviewStopped={() => {
+                    previewActiveRef.current = false;
+                  }}
+                  resizeMode="cover"
+                  enableNativeZoomGesture={false}
+                />
+                {focusPoint ? (
+                  <View
+                    pointerEvents="none"
+                    className="absolute h-14 w-14 rounded-xl border-2 border-[#facc15]"
+                    style={{
+                      left: focusPoint.x - 28,
+                      top: focusPoint.y - 28,
+                    }}
+                  />
+                ) : null}
+              </View>
+            </GestureDetector>
           ) : null}
         </View>
 
