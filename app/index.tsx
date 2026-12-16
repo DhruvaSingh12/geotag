@@ -313,7 +313,7 @@ export default function CameraScreen() {
       }
 
       const photo = await photoOutput.capturePhotoToFile(
-        { flashMode: flash },
+        { flashMode: flash, enableShutterSound: false },
         {}
       );
       const photoUri = photo.filePath.startsWith("file://")
@@ -369,7 +369,7 @@ export default function CameraScreen() {
     setIsCapturing(true);
     try {
       const photo = await photoOutput.capturePhotoToFile(
-        { flashMode: flash },
+        { flashMode: flash, enableShutterSound: false },
         {}
       );
       const photoUri = photo.filePath.startsWith("file://")
