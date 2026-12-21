@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Image, Text, TouchableOpacity, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon as Ionicons } from "@/components/AppIcon";
 
 interface CameraControlsProps {
   isCapturing: boolean;
@@ -88,7 +88,7 @@ export function CameraControls({
             accessibilityLabel={`Flash ${flash}. Tap to change flash mode.`}
           >
             <Ionicons
-              name={flash === "off" ? "flash-off-outline" : flash === "on" ? "flash" : "flash-outline"}
+              name={flash === "off" ? "flash-off-outline" : "flash-outline"}
               size={18}
               color={flash === "on" ? "#a9c7ff" : flash === "auto" ? "#d5c5ff" : "#ffffff"}
             />

@@ -9,10 +9,8 @@ const reverseGeocodeCache = new Map<
   { expiresAt: number; value: AddressDetails | null }
 >();
 const pendingReverseGeocodes = new Map<string, Promise<AddressDetails | null>>();
-
-/**
- * Convert ISO country code (e.g. "IN", "US", "FR") to flag emoji
- */
+// Convert ISO country code (e.g. "IN", "US", "FR") to flag emoji
+//
 export function getCountryFlag(countryCode?: string | null): string {
   if (!countryCode || countryCode.length !== 2) return "";
   const codePoints = countryCode
@@ -21,18 +19,14 @@ export function getCountryFlag(countryCode?: string | null): string {
     .map((char) => 127397 + char.charCodeAt(0));
   return String.fromCodePoint(...codePoints);
 }
-
-/**
- * Get country flag image URL from FlagCDN (high-resolution PNG that renders reliably on all devices)
- */
+// Get country flag image URL from FlagCDN (high-resolution PNG that renders reliably on all devices)
+//
 export function getCountryFlagUrl(countryCode?: string | null): string | null {
   if (!countryCode || countryCode.length !== 2) return null;
   return `https://flagcdn.com/w80/${countryCode.toLowerCase()}.png`;
 }
-
-/**
- * Calculate Esri World Imagery satellite tile URL for given lat/lon/zoom
- */
+// Calculate Esri World Imagery satellite tile URL for given lat/lon/zoom
+//
 export function getSatelliteTileUrl(
   latitude: number,
   longitude: number,
@@ -46,10 +40,8 @@ export function getSatelliteTileUrl(
   );
   return `https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`;
 }
-
-/**
- * Calculate Esri World Street Map tile URL for clean road/street map preview
- */
+// Calculate Esri World Street Map tile URL for clean road/street map preview
+//
 export function getStreetMapTileUrl(
   latitude: number,
   longitude: number,
@@ -63,10 +55,8 @@ export function getStreetMapTileUrl(
   );
   return `https://services.arcgisonline.com/arcgis/rest/services/World_Street_Map/MapServer/tile/${zoom}/${y}/${x}`;
 }
-
-/**
- * Reverse geocode coordinates to structured AddressDetails
- */
+// Reverse geocode coordinates to structured AddressDetails
+//
 export async function reverseGeocodeDetails(
   latitude: number,
   longitude: number
@@ -93,6 +83,109 @@ export async function reverseGeocodeDetails(
     if (oldestKey) reverseGeocodeCache.delete(oldestKey);
   }
   return result;
+}
+
+async function fetchReverseGeocodeFromNominatim(
+  latitude: number,
+  longitude: number
+): Promise<AddressDetails | null> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  try {
+    const url =
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
+      `&lat=${encodeURIComponent(latitude.toString())}` +
+      `&lon=${encodeURIComponent(longitude.toString())}` +
+      `&addressdetails=1`;
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "GeoTagCamera/1.0 (mobile-app)",
+        Accept: "application/json",
+      },
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as {
+      display_name?: string;
+      name?: string;
+      address?: {
+        road?: string;
+        neighbourhood?: string;
+        suburb?: string;
+        city_district?: string;
+        city?: string;
+        town?: string;
+        village?: string;
+        municipality?: string;
+        county?: string;
+        state_district?: string;
+        state?: string;
+        region?: string;
+        postcode?: string;
+        country?: string;
+        country_code?: string;
+      };
+    };
+
+    const addr = data.address ?? {};
+    const countryCode = addr.country_code?.toUpperCase() || undefined;
+    const flag = getCountryFlag(countryCode);
+    const flagUrl = getCountryFlagUrl(countryCode);
+
+    const cityOrLocality =
+      addr.city ||
+      addr.town ||
+      addr.village ||
+      addr.municipality ||
+      addr.city_district ||
+      addr.county ||
+      addr.state_district ||
+      data.name ||
+      "";
+    const region = addr.state || addr.region || "";
+    const country = addr.country || "";
+
+    const titleParts = [cityOrLocality, region, country].filter(Boolean);
+    const titleWithoutFlag = titleParts.join(", ");
+    const title = `${titleWithoutFlag}${flag ? ` ${flag}` : ""}`;
+
+    const streetParts: string[] = [];
+    if (data.name && data.name !== addr.road && data.name !== cityOrLocality) {
+      streetParts.push(data.name);
+    }
+    if (addr.road) streetParts.push(addr.road);
+    if (addr.neighbourhood) streetParts.push(addr.neighbourhood);
+    if (addr.suburb && addr.suburb !== cityOrLocality) {
+      streetParts.push(addr.suburb);
+    }
+    if (cityOrLocality) streetParts.push(cityOrLocality);
+    if (region && region !== cityOrLocality) streetParts.push(region);
+    if (addr.postcode) streetParts.push(addr.postcode);
+
+    const uniqueParts = [...new Set(streetParts.filter(Boolean))];
+    const streetAddress =
+      uniqueParts.join(", ") || data.display_name || titleWithoutFlag;
+
+    if (!streetAddress && !titleWithoutFlag) return null;
+
+    return {
+      fullAddress: streetAddress,
+      title: title || streetAddress,
+      titleWithoutFlag: titleWithoutFlag || streetAddress,
+      streetAddress: streetAddress || title,
+      city: cityOrLocality || undefined,
+      region: region || undefined,
+      country: country || undefined,
+      countryCode,
+      flag,
+      flagUrl: flagUrl || undefined,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function fetchReverseGeocodeDetails(
@@ -154,16 +247,17 @@ async function fetchReverseGeocodeDetails(
       };
     }
 
-    return null;
+    return fetchReverseGeocodeFromNominatim(latitude, longitude);
   } catch (error) {
+    // Native Android Geocoder can be unavailable ("Geocoder is not running"); fall back to OSM Nominatim.
+    const fallback = await fetchReverseGeocodeFromNominatim(latitude, longitude);
+    if (fallback) return fallback;
     console.warn("Reverse geocode details failed:", error);
     return null;
   }
 }
-
-/**
- * Reverse geocode coordinates to a human-readable address
- */
+// Reverse geocode coordinates to a human-readable address
+//
 export async function reverseGeocode(
   latitude: number,
   longitude: number
@@ -171,10 +265,8 @@ export async function reverseGeocode(
   const details = await reverseGeocodeDetails(latitude, longitude);
   return details ? details.fullAddress : null;
 }
-
-/**
- * Forward geocode an address to coordinates
- */
+// Forward geocode an address to coordinates
+//
 export async function forwardGeocode(
   address: string
 ): Promise<{ latitude: number; longitude: number } | null> {
@@ -201,8 +293,7 @@ export interface LocationSuggestion {
   label: string;
   detail: string;
 }
-
-/** Resolve multiple native geocoder matches for a location search. */
+// Resolve multiple native geocoder matches for a location search.
 export async function searchLocationSuggestions(
   query: string
 ): Promise<LocationSuggestion[]> {

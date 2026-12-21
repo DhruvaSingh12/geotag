@@ -17,10 +17,8 @@ function distanceBetweenMeters(first: GeoLocation, second: GeoLocation): number 
       Math.sin(longitudeDelta / 2) ** 2;
   return 6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
-
-/**
- * Hook for real-time location tracking with reverse geocoding and custom note
- */
+// Hook for real-time location tracking with reverse geocoding and custom note
+//
 export function useLocation() {
   const [state, setState] = useState<LocationState>({
     location: null,

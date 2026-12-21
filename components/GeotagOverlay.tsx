@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { View, Text, Image } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon as Ionicons } from "@/components/AppIcon";
 import { GeoLocation, AddressDetails } from "@/types";
 import {
   formatGpsCoordinates,
@@ -133,7 +133,7 @@ export function GeotagOverlay({
 
   return (
     <View className="w-full flex-row items-stretch gap-2 rounded-[18px] border border-white/20 bg-black/60 p-2">
-      {/* Satellite map tile */}
+
       <View
         className="h-[86px] w-[86px] items-center justify-center overflow-hidden rounded-xl border border-white/[0.14] bg-[#27272a]"
       >
@@ -152,7 +152,7 @@ export function GeotagOverlay({
           </View>
         )}
 
-        {/* Location pin */}
+
         <View
           pointerEvents="none"
           className="absolute inset-0 items-center justify-center"
@@ -161,9 +161,9 @@ export function GeotagOverlay({
         </View>
       </View>
 
-      {/* Location details */}
+
       <View className="relative flex-1 justify-center px-2 py-1">
-        {/* Line 1: Title + Flag */}
+
         <View className="flex-row items-center">
           <Text
             className="shrink text-[13px] font-bold leading-[17px] text-white"
@@ -183,7 +183,7 @@ export function GeotagOverlay({
           ) : null}
         </View>
 
-        {/* Line 2: Full street/locality address */}
+
         <Text
           className="mt-0.5 text-[10.5px] leading-[14px] text-[#f1f5f9]"
           numberOfLines={2}
@@ -191,7 +191,7 @@ export function GeotagOverlay({
           {streetText}
         </Text>
 
-        {/* Line 3: Lat & Long Coordinates */}
+
         <Text
           className="mt-0.5 text-[10.5px] leading-[14px] text-white"
           numberOfLines={1}
@@ -199,7 +199,7 @@ export function GeotagOverlay({
           {coordsText}
         </Text>
 
-        {/* Line 4: GMT Date & Time */}
+
         <Text
           className="mt-0.5 text-[10.5px] leading-[14px] text-white"
           numberOfLines={1}
@@ -207,7 +207,7 @@ export function GeotagOverlay({
           {timeText}
         </Text>
 
-        {/* Optional Custom Note / Tag */}
+
         {note ? (
           <Text
             className="mt-0.5 text-[10px] font-semibold text-[#93c5fd]"

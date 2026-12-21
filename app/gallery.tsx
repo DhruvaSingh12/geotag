@@ -10,6 +10,7 @@ import {
   TextInput,
   ActivityIndicator,
   Dimensions,
+  Platform,
   PixelRatio,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,12 +19,12 @@ import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import * as LegacyMediaLibrary from "expo-media-library/legacy";
 import { captureRef, releaseCapture } from "react-native-view-shot";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon as Ionicons } from "@/components/AppIcon";
 
 import { useGeotagStorage } from "@/hooks/useGeotagStorage";
 import { GeotaggedPhoto } from "@/types";
 import { generateId } from "@/utils/formatters";
-import { embedGpsExif, getExifTimestamp } from "@/utils/exif";
+import { embedGpsExif, getExifTimestamp, resolveImportedPhotoLocation } from "@/utils/exif";
 import { deleteManagedPhoto, ensurePhotoInAppStorage } from "@/utils/photoFiles";
 import { reverseGeocodeDetails } from "@/utils/geocoding";
 import { useLocation } from "@/hooks/useLocation";
@@ -52,7 +53,7 @@ type TabType = "pictures" | "albums";
 export default function GalleryScreen() {
   const router = useRouter();
   const { photos, isLoading, savePhoto, deletePhotos } = useGeotagStorage();
-  const { location, address, addressDetails } = useLocation();
+  const { addressDetails } = useLocation();
 
   const [selectedTab, setSelectedTab] = useState<TabType>(() => getGalleryViewState().tab);
   const [activeAlbumId, setActiveAlbumId] = useState<string | null>(() => getGalleryViewState().albumId);
@@ -350,8 +351,9 @@ export default function GalleryScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: false,
-        quality: 0.9,
+        quality: 1,
         exif: true,
+        legacy: Platform.OS === "android",
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -359,15 +361,10 @@ export default function GalleryScreen() {
         const managedUri = await ensurePhotoInAppStorage(asset.uri, asset.mimeType);
         const timestamp = getExifTimestamp(asset.exif) ?? Date.now();
 
-      let photoLocation = location;
-      let photoAddress = address;
-      let photoAddressDetails = addressDetails;
-      if (asset.exif && asset.exif.GPSLatitude && asset.exif.GPSLongitude) {
-        photoLocation = {
-          latitude: asset.exif.GPSLatitude,
-          longitude: asset.exif.GPSLongitude,
-          altitude: asset.exif.GPSAltitude ?? null,
-        };
+      let photoLocation = await resolveImportedPhotoLocation(managedUri, asset);
+      let photoAddress: string | null | undefined;
+      let photoAddressDetails: typeof addressDetails = null;
+      if (photoLocation) {
         const importedDetails = await reverseGeocodeDetails(
           photoLocation.latitude,
           photoLocation.longitude
@@ -460,7 +457,7 @@ export default function GalleryScreen() {
         />
       )}
 
-      {/* Top right icon badge if multi-photo or tagged */}
+
       {item.badge && (
         <View
           className="absolute right-[7px] top-[7px] rounded-md bg-black/45 p-[3px]"
@@ -469,7 +466,7 @@ export default function GalleryScreen() {
         </View>
       )}
 
-      {/* Bottom gradient / dark scrim for text legibility */}
+
       <View
         className="absolute bottom-0 left-0 right-0 bg-black/65 px-2 py-[7px]"
       >
@@ -563,11 +560,11 @@ export default function GalleryScreen() {
         );
       })() : null}
       <SafeAreaView className="flex-1" edges={["top", "bottom"]}>
-        {/* Top Header Bar */}
+
         <View
           className="flex-row items-center justify-between px-4 py-[10px]"
         >
-          {/* Left Title / Back */}
+
           {isSelectionMode ? (
             <View className="flex-1 flex-row items-center justify-between">
               <View className="flex-row items-center">
@@ -677,7 +674,7 @@ export default function GalleryScreen() {
             </View>
           )}
 
-          {/* Import and search actions */}
+
           {!isSearching && !isSelectionMode && (
             <View className="flex-row items-center gap-[14px]">
               <TouchableOpacity
@@ -704,9 +701,8 @@ export default function GalleryScreen() {
           )}
         </View>
 
-        {/* Content Area */}
+
         {photos.length === 0 && !isLoading ? (
-          /* Empty State */
           <View className="flex-1 items-center justify-center px-6">
             <View className="mb-4 h-20 w-20 items-center justify-center rounded-full border border-white/10 bg-white/[0.06]">
               <Ionicons name="camera-outline" size={38} color="#64748b" />
@@ -743,7 +739,6 @@ export default function GalleryScreen() {
             </View>
           </View>
         ) : activeAlbum ? (
-          /* Single Album Photo Grid */
           <FlatList
             data={activeAlbum.photos}
             keyExtractor={(item) => item.id}
@@ -752,7 +747,6 @@ export default function GalleryScreen() {
             contentContainerClassName="px-3 mt-4 pb-[110px]"
           />
         ) : selectedTab === "albums" ? (
-          /* Albums Grid */
           <FlatList
             data={albums}
             keyExtractor={(item) => item.id}
@@ -761,7 +755,6 @@ export default function GalleryScreen() {
             contentContainerClassName="px-3 mt-4 pb-[110px]"
           />
         ) : (
-          /* Pictures grouped by their capture date */
           <SectionList
             sections={photoDateSections}
             keyExtractor={(row, index) => `${row[0]?.id ?? "empty"}-${index}`}
@@ -788,10 +781,10 @@ export default function GalleryScreen() {
           />
         )}
 
-        {/* Floating Bottom Navigation Pill */}
+
         {!isSelectionMode ? <View className="absolute bottom-[22px] left-5 right-5 items-center">
           <View className="flex-row items-center rounded-[36px] border border-white/[0.12] bg-[#202023]/95 px-[14px] py-[7px] shadow-lg">
-            {/* 1. Pictures Tab */}
+
             <TouchableOpacity
               onPress={() => {
                 setActiveAlbumId(null);
@@ -809,16 +802,16 @@ export default function GalleryScreen() {
               </Text>
             </TouchableOpacity>
 
-            {/* 2. Albums Tab (Active Pill Highlight) */}
+
             <TouchableOpacity
               onPress={() => {
                 setActiveAlbumId(null);
-                setSelectedTab("albums");
+              setSelectedTab("albums");
               }}
               className={`items-center rounded-full px-4 py-[5px] ${selectedTab === "albums" || activeAlbum ? "bg-[#a9c7ff]/[0.18]" : ""}`}
             >
               <Ionicons
-                name={selectedTab === "albums" || activeAlbum ? "albums" : "albums-outline"}
+              name="albums-outline"
                 size={20}
                 color={
                   selectedTab === "albums" || activeAlbum

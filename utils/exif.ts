@@ -1,5 +1,6 @@
 import { File } from "expo-file-system";
 import * as LegacyFileSystem from "expo-file-system/legacy";
+import * as LegacyMediaLibrary from "expo-media-library/legacy";
 import piexif from "piexifjs";
 import { GeoLocation } from "@/types";
 
@@ -22,14 +23,159 @@ export function getExifTimestamp(
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
-/**
- * Base64 characters lookup table
- */
+function rationalToNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    if (trimmed.includes(",")) {
+      const parts = trimmed.split(",").map((part) => rationalToNumber(part));
+      if (parts.length >= 3 && parts.slice(0, 3).every((part) => part != null)) {
+        return parts[0]! + parts[1]! / 60 + parts[2]! / 3600;
+      }
+      return null;
+    }
+    if (trimmed.includes("/")) {
+      const [numStr, denStr] = trimmed.split("/");
+      const num = Number(numStr);
+      const den = Number(denStr);
+      return Number.isFinite(num) && Number.isFinite(den) && den !== 0 ? num / den : null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 2 && typeof value[0] === "number" && typeof value[1] === "number") {
+      return value[1] === 0 ? null : value[0] / value[1];
+    }
+    if (value.length >= 3) {
+      const parts = value.slice(0, 3).map(rationalToNumber);
+      if (parts.some((part) => part == null)) return null;
+      return parts[0]! + parts[1]! / 60 + parts[2]! / 3600;
+    }
+  }
+  if (value && typeof value === "object" && "numerator" in value && "denominator" in value) {
+    const numerator = Number((value as { numerator: unknown }).numerator);
+    const denominator = Number((value as { denominator: unknown }).denominator);
+    return denominator ? numerator / denominator : null;
+  }
+  return null;
+}
+
+function isUsableGpsCoordinate(latitude: number, longitude: number): boolean {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return false;
+  // Android's ImagePicker returns (0, 0) when GPS attributes fail double parsing or are redacted.
+  if (Math.abs(latitude) < 1e-6 && Math.abs(longitude) < 1e-6) return false;
+  return true;
+}
+
+// Read GPS coordinates from Expo picker EXIF or a file's embedded JPEG EXIF.
+export async function getExifLocation(
+  uri: string,
+  exif?: Record<string, unknown> | null
+): Promise<GeoLocation | null> {
+  const fromObject = (data: Record<string, unknown>): GeoLocation | null => {
+    const latitude = rationalToNumber(data.GPSLatitude);
+    const longitude = rationalToNumber(data.GPSLongitude);
+    if (latitude == null || longitude == null) return null;
+    const latRef = String(data.GPSLatitudeRef ?? "N").toUpperCase();
+    const lonRef = String(data.GPSLongitudeRef ?? "E").toUpperCase();
+    const signedLatitude = latRef.startsWith("S") ? -Math.abs(latitude) : Math.abs(latitude);
+    const signedLongitude = lonRef.startsWith("W") ? -Math.abs(longitude) : Math.abs(longitude);
+    if (!isUsableGpsCoordinate(signedLatitude, signedLongitude)) return null;
+    return { latitude: signedLatitude, longitude: signedLongitude, altitude: rationalToNumber(data.GPSAltitude) };
+  };
+
+  const pickerLocation = exif ? fromObject(exif) : null;
+  if (pickerLocation) return pickerLocation;
+  try {
+    const base64 = await readImageAsBase64(uri);
+    if (!base64.startsWith("/9j/")) return null;
+    const parsed = piexif.load(`data:image/jpeg;base64,${base64}`);
+    const gps: Record<string, unknown> = {};
+    for (const [name, tag] of Object.entries(piexif.GPSIFD)) {
+      gps[name] = parsed.GPS?.[tag];
+    }
+    const location = fromObject(gps);
+    if (!location) return null;
+    const altitudeRef = parsed.GPS?.[piexif.GPSIFD.GPSAltitudeRef];
+    if (altitudeRef === 1 && location.altitude != null) location.altitude = -location.altitude;
+    return location;
+  } catch (error) {
+    console.warn("Could not read image GPS EXIF:", error);
+    return null;
+  }
+}
+
+export async function resolveImportedPhotoLocation(
+  managedUri: string,
+  asset: {
+    assetId?: string | null;
+    exif?: Record<string, unknown> | null;
+  }
+): Promise<GeoLocation | null> {
+  const fromExif = await getExifLocation(managedUri, asset.exif);
+  if (fromExif) return fromExif;
+
+  console.log("[EXIF Import] No valid GPS in picker/file EXIF:", {
+    assetId: asset.assetId ?? null,
+    pickerLat: asset.exif?.GPSLatitude ?? null,
+    pickerLon: asset.exif?.GPSLongitude ?? null,
+    pickerLatRef: asset.exif?.GPSLatitudeRef ?? null,
+    pickerLonRef: asset.exif?.GPSLongitudeRef ?? null,
+  });
+
+  if (!asset.assetId) return null;
+
+  try {
+    let permission = await LegacyMediaLibrary.getPermissionsAsync(false, ["photo"]).catch(() => null);
+    if (!permission?.granted && permission?.status !== "granted") {
+      permission = await LegacyMediaLibrary.requestPermissionsAsync(false, ["photo"]).catch(() => null);
+    }
+    console.log("[EXIF Import] MediaLibrary permission:", {
+      granted: permission?.granted ?? null,
+      status: permission?.status ?? null,
+      accessPrivileges: permission?.accessPrivileges ?? null,
+    });
+    if (!permission?.granted && permission?.status !== "granted") {
+      return null;
+    }
+
+    const info = await LegacyMediaLibrary.getAssetInfoAsync(asset.assetId);
+    console.log("[EXIF Import] MediaLibrary assetInfo:", {
+      hasLocation: !!info.location,
+      location: info.location ?? null,
+      hasExif: !!info.exif,
+    });
+    if (
+      info.location &&
+      isUsableGpsCoordinate(info.location.latitude, info.location.longitude)
+    ) {
+      return {
+        latitude: info.location.latitude,
+        longitude: info.location.longitude,
+        altitude: null,
+      };
+    }
+
+    if (info.exif && typeof info.exif === "object") {
+      return await getExifLocation(
+        info.localUri ?? managedUri,
+        info.exif as Record<string, unknown>
+      );
+    }
+  } catch (error) {
+    console.warn("Could not read GPS location from MediaLibrary asset:", error);
+  }
+
+  return null;
+}
+
+// Base64 characters lookup table
 const BASE64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
 
-/**
- * Convert base64 string to a true binary Uint8Array
- */
+// Convert base64 string to a true binary Uint8Array
 function base64ToUint8Array(base64: string): Uint8Array {
   if (typeof globalThis.atob === "function") {
     const binaryString = globalThis.atob(base64);
@@ -62,10 +208,7 @@ function base64ToUint8Array(base64: string): Uint8Array {
   }
   return bytes;
 }
-
-/**
- * Convert decimal degrees to EXIF-compatible rational values [degrees, minutes, seconds]
- */
+// Convert decimal degrees to EXIF-compatible rational values [degrees, minutes, seconds]
 function decimalToDMSRational(
   decimal: number
 ): [[number, number], [number, number], [number, number]] {
@@ -89,10 +232,7 @@ function decimalToDMSRational(
     [seconds, 1000],
   ];
 }
-
-/**
- * Read image file content as base64 string using legacy or modern FileSystem API
- */
+// Read image file content as base64 string using legacy or modern FileSystem API
 async function readImageAsBase64(uri: string): Promise<string> {
   try {
     return await LegacyFileSystem.readAsStringAsync(uri, {
@@ -111,10 +251,7 @@ async function readImageAsBase64(uri: string): Promise<string> {
     throw legacyErr;
   }
 }
-
-/**
- * Write binary bytes back to image file using Base64 encoding
- */
+// Write binary bytes back to image file using Base64 encoding
 async function writeImageBinary(uri: string, newBase64: string): Promise<void> {
   try {
     await LegacyFileSystem.writeAsStringAsync(uri, newBase64, {
@@ -134,15 +271,12 @@ async function writeImageBinary(uri: string, newBase64: string): Promise<void> {
     throw legacyErr;
   }
 }
+// Embed GPS EXIF metadata into a JPEG image file.
+// Reads the file, inserts GPS EXIF data, and writes it back as binary JPEG bytes.
+// @param uri - The file URI of the JPEG image
+// @param location - The GPS coordinates to embed
+// @returns The URI of the geotagged image (same path, overwritten)
 
-/**
- * Embed GPS EXIF metadata into a JPEG image file.
- * Reads the file, inserts GPS EXIF data, and writes it back as binary JPEG bytes.
- *
- * @param uri - The file URI of the JPEG image
- * @param location - The GPS coordinates to embed
- * @returns The URI of the geotagged image (same path, overwritten)
- */
 export async function embedGpsExif(
   uri: string,
   location: GeoLocation,

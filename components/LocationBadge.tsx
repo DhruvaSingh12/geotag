@@ -1,6 +1,6 @@
 import React from "react";
 import { ActivityIndicator, TouchableOpacity, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon as Ionicons } from "@/components/AppIcon";
 import { GeoLocation } from "@/types";
 
 interface LocationBadgeProps {
@@ -36,7 +36,7 @@ export function LocationBadge({
         <ActivityIndicator size="small" color="#d7e4ff" />
       ) : (
         <Ionicons
-          name={isManualOverride ? "pin" : "navigate"}
+          name={isManualOverride ? "location-outline" : "location"}
           size={18}
           color={isManualOverride ? "#ffd28a" : "#d7e4ff"}
         />

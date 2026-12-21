@@ -5,6 +5,7 @@ import {
   Modal,
   Alert,
   TouchableOpacity,
+  Platform,
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -23,7 +24,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
 import * as LegacyMediaLibrary from "expo-media-library/legacy";
 import { useIsFocused, useRouter } from "expo-router";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon as Ionicons } from "@/components/AppIcon";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
 import { useLocation } from "@/hooks/useLocation";
@@ -32,7 +33,7 @@ import { CameraControls } from "@/components/CameraControls";
 import { LocationBadge } from "@/components/LocationBadge";
 import { LocationEditor } from "@/components/LocationEditor";
 import { PermissionsGate } from "@/components/PermissionsGate";
-import { embedGpsExif, getExifTimestamp } from "@/utils/exif";
+import { embedGpsExif, getExifTimestamp, resolveImportedPhotoLocation } from "@/utils/exif";
 import { deleteManagedPhoto, ensurePhotoInAppStorage } from "@/utils/photoFiles";
 import { reverseGeocodeDetails } from "@/utils/geocoding";
 import { generateId } from "@/utils/formatters";
@@ -404,8 +405,9 @@ export default function CameraScreen() {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: false,
-        quality: 0.9,
+        quality: 1,
         exif: true,
+        legacy: Platform.OS === "android",
       });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -413,16 +415,10 @@ export default function CameraScreen() {
       const managedUri = await ensurePhotoInAppStorage(asset.uri, asset.mimeType);
       const timestamp = getExifTimestamp(asset.exif) ?? Date.now();
 
-      // If the image already has GPS in EXIF, use that; otherwise fallback to current GPS
-      let photoLocation = location;
-      let photoAddress = address;
-      let photoAddressDetails = addressDetails;
-      if (asset.exif && asset.exif.GPSLatitude && asset.exif.GPSLongitude) {
-        photoLocation = {
-          latitude: asset.exif.GPSLatitude,
-          longitude: asset.exif.GPSLongitude,
-          altitude: asset.exif.GPSAltitude ?? null,
-        };
+      let photoLocation = await resolveImportedPhotoLocation(managedUri, asset);
+      let photoAddress: string | null | undefined;
+      let photoAddressDetails: typeof addressDetails = null;
+      if (photoLocation) {
         const importedDetails = await reverseGeocodeDetails(
           photoLocation.latitude,
           photoLocation.longitude
@@ -515,7 +511,7 @@ export default function CameraScreen() {
   return (
     <GestureDetector gesture={cameraPinchGesture}>
       <View className="flex-1 bg-black">
-        {/* Fullscreen camera viewfinder */}
+
         <View style={previewFrameStyle}>
           {cameraDevice ? (
             <GestureDetector gesture={cameraFocusGesture}>
@@ -567,7 +563,7 @@ export default function CameraScreen() {
           ) : null}
         </View>
 
-      {/* Floating Zoom Indicator Pill */}
+
       {Math.abs(zoom - 1) > 0.05 && (
         <View
           pointerEvents="none"
@@ -579,21 +575,21 @@ export default function CameraScreen() {
         </View>
       )}
 
-      {/* Optional Rule-of-Thirds Grid */}
+
       {showGrid && (
         <View style={previewFrameStyle} pointerEvents="none">
-          {/* Vertical grid lines */}
+
           <View className="absolute left-1/3 top-0 bottom-0 w-[1px] bg-white/20" />
           <View className="absolute left-2/3 top-0 bottom-0 w-[1px] bg-white/20" />
-          {/* Horizontal grid lines */}
+
           <View className="absolute top-1/3 left-0 right-0 h-[1px] bg-white/20" />
           <View className="absolute top-2/3 left-0 right-0 h-[1px] bg-white/20" />
         </View>
       )}
 
-      {/* Camera UI Overlay */}
+
       <SafeAreaView className="flex-1 justify-between" edges={["top", "bottom"]}>
-        {/* Top Header Bar: Location Badge and Gallery */}
+
         <View className="relative z-30 px-4 pt-2">
           <View className="flex-row items-center justify-between">
             <LocationBadge
@@ -605,7 +601,7 @@ export default function CameraScreen() {
               onPress={() => setShowLocationDropdown((prev) => !prev)}
             />
 
-            {/* Gallery shortcut */}
+
             <View className="flex-row items-center gap-2">
               <TouchableOpacity
                 className="h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/55"
@@ -626,7 +622,7 @@ export default function CameraScreen() {
             </View>
           </View>
 
-          {/* Location quick panel */}
+
           {showLocationDropdown && (
             <View className="absolute left-0 right-0 top-[60px] mx-4 overflow-hidden rounded-xl border border-white/15 bg-black px-5 pb-5 pt-4">
               <View className="flex-row items-start justify-between">
@@ -707,7 +703,7 @@ export default function CameraScreen() {
           )}
         </View>
 
-        {/* Camera Controls: Shutter (Center), Flip (Right), Last Photo (Left), Lens Zoom Pills */}
+
         <CameraControls
           isCapturing={isCapturing}
           zoom={zoom}
@@ -726,7 +722,7 @@ export default function CameraScreen() {
         />
       </SafeAreaView>
 
-      {/* Location & Tag Editor Modal */}
+
       <Modal
         visible={showLocationEditor}
         transparent

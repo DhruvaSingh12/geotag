@@ -21,7 +21,7 @@ import * as MediaLibrary from "expo-media-library";
 import * as LegacyMediaLibrary from "expo-media-library/legacy";
 import * as Location from "expo-location";
 import * as Sharing from "expo-sharing";
-import { Ionicons } from "@expo/vector-icons";
+import { AppIcon as Ionicons } from "@/components/AppIcon";
 import { captureRef, releaseCapture } from "react-native-view-shot";
 
 import { useGeotagStorage } from "@/hooks/useGeotagStorage";
@@ -600,7 +600,7 @@ export default function PreviewScreen() {
 
   return (
     <View {...previewPanResponder.panHandlers} className="flex-1 bg-black">
-      {/* Horizontal Swipe FlatList to explore images (disabled when zoomed in) */}
+
       <FlatList
         ref={flatListRef}
         data={displayPhotos}
@@ -678,14 +678,14 @@ export default function PreviewScreen() {
         </View>
       ) : null}
 
-      {/* Top Header Bar (Samsung One UI: minimal < and pill) */}
+
       {controlsVisible && (
         <SafeAreaView
           className="absolute left-0 right-0 top-0 z-30 flex-row items-center justify-between px-4 pt-[6px]"
           edges={["top"]}
           pointerEvents="box-none"
         >
-          {/* Back Button */}
+
           <TouchableOpacity
             className="h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/45"
             onPress={() => {
@@ -703,11 +703,11 @@ export default function PreviewScreen() {
             <Ionicons name="chevron-back" size={24} color="#ffffff" />
           </TouchableOpacity>
 
-          {/* Top Right Actions Pill (Samsung One UI style) */}
+
           <View
             className="flex-row items-center gap-3 rounded-3xl border border-white/15 bg-black/45 px-2 py-[5px]"
           >
-            {/* Quick Save to Gallery */}
+
             <TouchableOpacity
               onPress={handleSaveToGallery}
               disabled={isSaving}
@@ -720,7 +720,7 @@ export default function PreviewScreen() {
               )}
             </TouchableOpacity>
 
-            {/* Open Google Maps */}
+
             {currentPhoto?.location && (
               <TouchableOpacity
                 onPress={handleOpenInMaps}
@@ -734,14 +734,14 @@ export default function PreviewScreen() {
         </SafeAreaView>
       )}
 
-      {/* Floating Bottom Navigation Dock (Matching Samsung One UI Viewer) */}
+
       {controlsVisible && (
         <View
           className="absolute bottom-8 left-0 right-0 z-30 items-center"
           pointerEvents="box-none"
         >
           <View className="w-[88%] max-w-[380px] flex-row items-center justify-between rounded-[36px] border border-white/[0.12] bg-[#1c1c1e]/95 px-[22px] py-3 shadow-lg">
-            {/* Edit location and note */}
+
             <TouchableOpacity
               onPress={() => setShowLocationEditor(true)}
               activeOpacity={0.7}
@@ -750,7 +750,7 @@ export default function PreviewScreen() {
               <Ionicons name="pencil-outline" size={22} color="#ffffff" />
             </TouchableOpacity>
 
-            {/* Photo details */}
+
             <TouchableOpacity
               onPress={() => setShowInfoSheet(true)}
               activeOpacity={0.7}
@@ -759,7 +759,7 @@ export default function PreviewScreen() {
               <Ionicons name="information-circle-outline" size={24} color="#ffffff" />
             </TouchableOpacity>
 
-            {/* Share */}
+
             <TouchableOpacity
               onPress={handleShare}
               disabled={isSaving}
@@ -769,7 +769,7 @@ export default function PreviewScreen() {
               <Ionicons name="share-social-outline" size={22} color="#ffffff" />
             </TouchableOpacity>
 
-            {/* Delete */}
+
             <TouchableOpacity
               onPress={handleDelete}
               activeOpacity={0.7}
@@ -781,7 +781,7 @@ export default function PreviewScreen() {
         </View>
       )}
 
-      {/* Location & Tag Editor Modal */}
+
       <Modal
         visible={showLocationEditor}
         transparent
@@ -804,7 +804,7 @@ export default function PreviewScreen() {
         />
       </Modal>
 
-      {/* Samsung One UI Photo Info Sheet Modal */}
+
       <Modal
         visible={showInfoSheet}
         transparent
@@ -815,17 +815,17 @@ export default function PreviewScreen() {
           {...infoSheetPanResponder.panHandlers}
           className="flex-1 bg-black/45"
         >
-          {/* Top backdrop showing preview image, tap to dismiss */}
+
           <TouchableOpacity
             className="flex-1"
             activeOpacity={1}
             onPress={() => setShowInfoSheet(false)}
           />
 
-          {/* Bottom Info Sheet (Pure black #000 matching Samsung One UI) */}
+
           <View className="rounded-t-[28px] border-t border-white/[0.08] bg-black px-[22px] pb-8 pt-5">
 
-            {/* Line 1: Date & Time on left, 'Edit' in blue on right */}
+
             <View className="mb-1 flex-row items-center justify-between">
               <Text className="text-base font-bold text-white">
                 {formatDetailsDate(currentPhoto?.timestamp || Date.now())}
@@ -857,7 +857,7 @@ export default function PreviewScreen() {
               ) : null}
               <View className="mt-[10px] flex-row items-center">
                 <Ionicons
-                  name={currentPhoto?.exifStatus === "embedded" ? "checkmark-circle" : "alert-circle"}
+                  name={currentPhoto?.exifStatus === "embedded" ? "checkmark" : "information-circle-outline"}
                   size={15}
                   color={currentPhoto?.exifStatus === "embedded" ? "#9fc6a3" : "#f4c987"}
                 />
@@ -875,14 +875,14 @@ export default function PreviewScreen() {
               </View>
             </View>
 
-            {/* Section 3: Map Card with Pin Thumbnail & Address Bar */}
+
             {currentPhoto?.location && currentPhoto.id !== "temp" && (
               <TouchableOpacity
                 className="mb-4 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#1c1c1e]"
                 onPress={handleOpenInMaps}
                 activeOpacity={0.8}
               >
-                {/* Map Preview Area */}
+
                 <View className="relative h-[120px] w-full bg-[#27272a]">
                   {streetMapUrl && (
                     <Image
@@ -892,7 +892,7 @@ export default function PreviewScreen() {
                     />
                   )}
 
-                  {/* Centered Speech Bubble Callout Marker with Photo Thumbnail */}
+
                   <View
                     pointerEvents="none"
                     className="absolute inset-0 items-center justify-center"
@@ -906,14 +906,14 @@ export default function PreviewScreen() {
                         resizeMode="cover"
                       />
                     </View>
-                    {/* Little triangle arrow pointing down */}
+
                     <View
                       className="h-0 w-0 self-center border-x-[5px] border-x-transparent border-t-[6px] border-t-white"
                     />
                   </View>
                 </View>
 
-                {/* Dark Address Bar below Map */}
+
                 <View className="border-t border-white/[0.06] bg-[#161618] px-[14px] py-[10px]">
                   <Text
                     className="text-xs leading-4 text-[#f1f5f9]"

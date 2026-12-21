@@ -33,8 +33,7 @@ export function isManagedPhotoUri(uri: string): boolean {
 export function isTemporaryPhotoUri(uri: string): boolean {
   return Boolean(FileSystem.cacheDirectory && uri.startsWith(FileSystem.cacheDirectory));
 }
-
-/** Copy a photo into durable app storage, leaving its source untouched. */
+// Copy a photo into durable app storage, leaving its source untouched.
 export async function ensurePhotoInAppStorage(
   uri: string,
   mimeType?: string | null
@@ -50,8 +49,7 @@ export async function ensurePhotoInAppStorage(
   await FileSystem.copyAsync({ from: uri, to: destination });
   return destination;
 }
-
-/** Delete only app-owned photo copies; never remove a library/source URI. */
+// Delete only app-owned photo copies; never remove a library/source URI.
 export async function deleteManagedPhoto(uri: string): Promise<void> {
   if (!isManagedPhotoUri(uri)) return;
   await FileSystem.deleteAsync(uri, { idempotent: true });

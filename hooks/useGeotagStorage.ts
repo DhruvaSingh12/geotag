@@ -18,10 +18,8 @@ async function readStoredPhotos(): Promise<GeotaggedPhoto[]> {
   const parsed: GeotaggedPhoto[] = JSON.parse(stored);
   return parsed.sort((a, b) => b.timestamp - a.timestamp);
 }
-
-/**
- * Hook for managing geotagged photos in AsyncStorage
- */
+// Hook for managing geotagged photos in AsyncStorage
+//
 export function useGeotagStorage() {
   const [photos, setPhotos] = useState<GeotaggedPhoto[]>([]);
   const [isLoading, setIsLoading] = useState(true);

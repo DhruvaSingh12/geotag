@@ -1,8 +1,6 @@
 import { GeoLocation } from "@/types";
-
-/**
- * Format coordinates as degrees, minutes, seconds (DMS)
- */
+// Format coordinates as degrees, minutes, seconds (DMS)
+//
 export function toDMS(decimal: number, isLat: boolean): string {
   const absolute = Math.abs(decimal);
   const degrees = Math.floor(absolute);
@@ -20,47 +18,35 @@ export function toDMS(decimal: number, isLat: boolean): string {
 
   return `${degrees}°${minutes}'${seconds}"${direction}`;
 }
-
-/**
- * Format coordinates as a readable string
- */
+// Format coordinates as a readable string
+//
 export function formatCoordinates(location: GeoLocation): string {
   return `${toDMS(location.latitude, true)}  ${toDMS(location.longitude, false)}`;
 }
-
-/**
- * Format coordinates as Lat XX.XXXXXX° Long YY.YYYYYY° (as shown in standard geotags)
- */
+// Format coordinates as Lat XX.XXXXXX° Long YY.YYYYYY° (as shown in standard geotags)
+//
 export function formatGpsCoordinates(location: GeoLocation): string {
   return `Lat ${location.latitude.toFixed(6)}°  Long ${location.longitude.toFixed(6)}°`;
 }
-
-/**
- * Format coordinates as simple decimal
- */
+// Format coordinates as simple decimal
+//
 export function formatDecimal(location: GeoLocation): string {
   return `${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`;
 }
-
-/**
- * Format altitude
- */
+// Format altitude
+//
 export function formatAltitude(altitude: number | null | undefined): string {
   if (altitude == null) return "";
   return `${Math.round(altitude)}m`;
 }
-
-/**
- * Format accuracy
- */
+// Format accuracy
+//
 export function formatAccuracy(accuracy: number | null | undefined): string {
   if (accuracy == null) return "";
   return `±${Math.round(accuracy)}m`;
 }
-
-/**
- * Format a timestamp to a readable date/time with GMT offset (e.g. 11/12/2025 12:02 PM GMT +05:30)
- */
+// Format a timestamp to a readable date/time with GMT offset (e.g. 11/12/2025 12:02 PM GMT +05:30)
+//
 export function formatGmtTimestamp(timestamp: number): string {
   const date = new Date(timestamp);
   const pad = (n: number) => n.toString().padStart(2, "0");
@@ -86,10 +72,8 @@ export function formatGmtTimestamp(timestamp: number): string {
 
   return `${day}/${month}/${year} ${strHours}:${minutes} ${ampm} ${gmt}`;
 }
-
-/**
- * Standard date formatter
- */
+// Standard date formatter
+//
 export function formatTimestamp(timestamp: number): string {
   const date = new Date(timestamp);
   return date.toLocaleString(undefined, {
@@ -100,10 +84,8 @@ export function formatTimestamp(timestamp: number): string {
     minute: "2-digit",
   });
 }
-
-/**
- * Generate a unique ID
- */
+// Generate a unique ID
+//
 export function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 }
