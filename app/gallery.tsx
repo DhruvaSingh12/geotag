@@ -152,17 +152,29 @@ export default function GalleryScreen() {
   }, [photos]);
 
   // Filter photos based on search query
-  const filteredPhotos = useMemo(() => {
-    const q = searchQuery.toLowerCase();
-    return photos.filter(
-      (p) =>
-        !q ||
+  const matchesSearch = useCallback(
+    (p: GeotaggedPhoto) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      return Boolean(
         p.address?.toLowerCase().includes(q) ||
-        p.addressDetails?.city?.toLowerCase().includes(q) ||
-        p.addressDetails?.title?.toLowerCase().includes(q) ||
-        p.note?.toLowerCase().includes(q)
-    ).sort((a, b) => b.timestamp - a.timestamp);
-  }, [photos, searchQuery]);
+          p.addressDetails?.city?.toLowerCase().includes(q) ||
+          p.addressDetails?.region?.toLowerCase().includes(q) ||
+          p.addressDetails?.country?.toLowerCase().includes(q) ||
+          p.addressDetails?.streetAddress?.toLowerCase().includes(q) ||
+          p.addressDetails?.title?.toLowerCase().includes(q) ||
+          p.addressDetails?.titleWithoutFlag?.toLowerCase().includes(q) ||
+          p.note?.toLowerCase().includes(q)
+      );
+    },
+    [searchQuery]
+  );
+
+  const filteredPhotos = useMemo(() => {
+    return photos
+      .filter(matchesSearch)
+      .sort((a, b) => b.timestamp - a.timestamp);
+  }, [photos, matchesSearch]);
 
   const photoDateSections = useMemo<PhotoDateSection[]>(() => {
     const today = new Date();
@@ -204,9 +216,14 @@ export default function GalleryScreen() {
     return albums.find((a) => a.id === activeAlbumId) || null;
   }, [albums, activeAlbumId]);
 
+  const filteredAlbumPhotos = useMemo(() => {
+    if (!activeAlbum) return [];
+    return activeAlbum.photos.filter(matchesSearch);
+  }, [activeAlbum, matchesSearch]);
+
   const visiblePhotos = activeAlbum
-    ? activeAlbum.photos
-    : selectedTab === "pictures"
+    ? filteredAlbumPhotos
+    : selectedTab === "pictures" || (isSearching && searchQuery.trim().length > 0)
       ? filteredPhotos
       : [];
 
@@ -740,11 +757,29 @@ export default function GalleryScreen() {
           </View>
         ) : activeAlbum ? (
           <FlatList
-            data={activeAlbum.photos}
+            data={filteredAlbumPhotos}
             keyExtractor={(item) => item.id}
             renderItem={renderPhotoItem}
             numColumns={COLUMN_COUNT}
             contentContainerClassName="px-3 mt-4 pb-[110px]"
+            ListEmptyComponent={
+              <View className="items-center justify-center py-16">
+                <Text className="text-sm text-[#94a3b8]">No matching photos in this album.</Text>
+              </View>
+            }
+          />
+        ) : isSearching && searchQuery.trim().length > 0 ? (
+          <FlatList
+            data={filteredPhotos}
+            keyExtractor={(item) => item.id}
+            renderItem={renderPhotoItem}
+            numColumns={COLUMN_COUNT}
+            contentContainerClassName="px-3 mt-4 pb-[110px]"
+            ListEmptyComponent={
+              <View className="items-center justify-center py-16">
+                <Text className="text-sm text-[#94a3b8]">No matching photos found.</Text>
+              </View>
+            }
           />
         ) : selectedTab === "albums" ? (
           <FlatList

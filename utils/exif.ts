@@ -112,42 +112,75 @@ export async function resolveImportedPhotoLocation(
   managedUri: string,
   asset: {
     assetId?: string | null;
+    fileName?: string | null;
+    width?: number;
+    height?: number;
     exif?: Record<string, unknown> | null;
   }
 ): Promise<GeoLocation | null> {
   const fromExif = await getExifLocation(managedUri, asset.exif);
   if (fromExif) return fromExif;
 
-  console.log("[EXIF Import] No valid GPS in picker/file EXIF:", {
-    assetId: asset.assetId ?? null,
-    pickerLat: asset.exif?.GPSLatitude ?? null,
-    pickerLon: asset.exif?.GPSLongitude ?? null,
-    pickerLatRef: asset.exif?.GPSLatitudeRef ?? null,
-    pickerLonRef: asset.exif?.GPSLongitudeRef ?? null,
-  });
-
-  if (!asset.assetId) return null;
-
   try {
     let permission = await LegacyMediaLibrary.getPermissionsAsync(false, ["photo"]).catch(() => null);
     if (!permission?.granted && permission?.status !== "granted") {
       permission = await LegacyMediaLibrary.requestPermissionsAsync(false, ["photo"]).catch(() => null);
     }
-    console.log("[EXIF Import] MediaLibrary permission:", {
-      granted: permission?.granted ?? null,
-      status: permission?.status ?? null,
-      accessPrivileges: permission?.accessPrivileges ?? null,
-    });
     if (!permission?.granted && permission?.status !== "granted") {
       return null;
     }
 
-    const info = await LegacyMediaLibrary.getAssetInfoAsync(asset.assetId);
-    console.log("[EXIF Import] MediaLibrary assetInfo:", {
-      hasLocation: !!info.location,
-      location: info.location ?? null,
-      hasExif: !!info.exif,
-    });
+    let targetAssetId = asset.assetId ?? null;
+
+    // Android's picker often returns assetId: null and strips GPS from the picked copy.
+    // Match the original MediaStore asset by EXIF timestamp, filename, or dimensions.
+    if (!targetAssetId) {
+      const exifTimestamp = getExifTimestamp(asset.exif);
+      const queryOptions: LegacyMediaLibrary.AssetsOptions = {
+        first: 25,
+        mediaType: "photo",
+        resolveWithFullInfo: true,
+        ...(exifTimestamp
+          ? {
+              createdAfter: exifTimestamp - 15_000,
+              createdBefore: exifTimestamp + 15_000,
+            }
+          : {}),
+      };
+
+      const page = await LegacyMediaLibrary.getAssetsAsync(queryOptions);
+      const match =
+        page.assets.find((item) => {
+          if (asset.fileName && item.filename === asset.fileName) return true;
+          if (
+            asset.width &&
+            asset.height &&
+            ((item.width === asset.width && item.height === asset.height) ||
+              (item.width === asset.height && item.height === asset.width))
+          ) {
+            return true;
+          }
+          return false;
+        }) ?? (page.assets.length === 1 ? page.assets[0] : undefined);
+
+      if (match) {
+        if (
+          match.location &&
+          isUsableGpsCoordinate(match.location.latitude, match.location.longitude)
+        ) {
+          return {
+            latitude: match.location.latitude,
+            longitude: match.location.longitude,
+            altitude: null,
+          };
+        }
+        targetAssetId = match.id;
+      }
+    }
+
+    if (!targetAssetId) return null;
+
+    const info = await LegacyMediaLibrary.getAssetInfoAsync(targetAssetId);
     if (
       info.location &&
       isUsableGpsCoordinate(info.location.latitude, info.location.longitude)
