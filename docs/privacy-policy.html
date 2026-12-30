@@ -4,164 +4,424 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Privacy Policy — GeoTag - AdFree Experience</title>
+  <title>GeoTag | Privacy Policy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
   <style>
-    :root {
-      color-scheme: dark light;
-      --bg: #0c0d10;
-      --card: #16181d;
-      --text: #f0f1f4;
-      --muted: #9ca3af;
-      --accent: #a9c7ff;
-      --border: rgba(255, 255, 255, 0.1);
+    * {
+      box-sizing: border-box;
     }
 
-    @media (prefers-color-scheme: light) {
-      :root {
-        --bg: #f8fafc;
-        --card: #ffffff;
-        --text: #0f172a;
-        --muted: #475569;
-        --accent: #2563eb;
-        --border: #e2e8f0;
-      }
+    html {
+      scroll-behavior: smooth;
     }
 
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
+      font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #ffffff;
+      color: #111827;
       line-height: 1.65;
-      padding: 32px 16px;
-    }
-
-    main {
-      max-width: 760px;
-      margin: 0 auto;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 36px 30px;
-    }
-
-    h1 {
-      margin-top: 0;
-      font-size: 1.85rem;
-      letter-spacing: -0.02em;
-    }
-
-    h2 {
-      margin-top: 1.9rem;
-      font-size: 1.15rem;
-      color: var(--accent);
-    }
-
-    p,
-    li {
-      color: var(--text);
-      font-size: 0.97rem;
-    }
-
-    .meta {
-      color: var(--muted);
-      font-size: 0.9rem;
-      margin-bottom: 1.75rem;
-    }
-
-    ul {
-      padding-left: 1.25rem;
-    }
-
-    li {
-      margin-bottom: 0.45rem;
+      -webkit-font-smoothing: antialiased;
     }
 
     a {
-      color: var(--accent);
+      color: #2563eb;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    a:hover {
+      color: #1d4ed8;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top Brand Bar */
+    .topbar {
+      background-color: #ffffff;
+      padding: 20px 0;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: #111827;
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: 2px solid #cbd5e1;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    /* Hero Header */
+    .hero {
+      background-color: #f8fafc;
+      border-top: 1px solid #f1f5f9;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 48px 0 44px;
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: 2.35rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      color: #111827;
+    }
+
+    .hero h1 span {
+      color: #2563eb;
+    }
+
+    .hero-meta {
+      margin: 10px 0 0;
+      color: #64748b;
+      font-size: 0.95rem;
+    }
+
+    /* Two-Column Sticky Sections */
+    .section {
+      padding: 52px 0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .section:last-of-type {
+      border-bottom: none;
+    }
+
+    .section-grid {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: 48px;
+      align-items: start;
+    }
+
+    .section-aside {
+      position: sticky;
+      top: 32px;
+    }
+
+    .section-aside h2 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #111827;
+    }
+
+    .section-aside p {
+      margin: 0;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: #64748b;
+    }
+
+    .section-body h3 {
+      margin: 0 0 8px;
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    .section-body h3:not(:first-child) {
+      margin-top: 28px;
+    }
+
+    .section-body p {
+      margin: 0 0 12px;
+      font-size: 0.96rem;
+      color: #475569;
+    }
+
+    .section-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-body ul {
+      margin: 10px 0 0;
+      padding-left: 0;
+      list-style: none;
+    }
+
+    .section-body li {
+      position: relative;
+      padding-left: 18px;
+      margin-bottom: 10px;
+      font-size: 0.96rem;
+      color: #475569;
+    }
+
+    .section-body li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: #2563eb;
+      font-weight: 700;
+    }
+
+    .section-body li strong {
+      color: #1e293b;
+    }
+
+    /* Footer */
+    .footer {
+      background-color: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      padding: 28px 0;
+      color: #64748b;
+      font-size: 0.875rem;
+    }
+
+    /* Responsive Mobile & Tablet */
+    @media (max-width: 768px) {
+      .container {
+        padding: 0 20px;
+      }
+
+      .hero {
+        padding: 36px 0 32px;
+      }
+
+      .hero h1 {
+        font-size: 1.9rem;
+      }
+
+      .section {
+        padding: 36px 0;
+      }
+
+      .section-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+
+      .section-aside {
+        position: static;
+      }
     }
   </style>
 </head>
 
 <body>
+  <header class="topbar">
+    <div class="container">
+      <div class="brand">
+        <img src="./icon.jpg" alt="GeoTag" class="brand-icon" />
+        <span>GeoTag</span>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container">
+      <h1>Privacy <span>Policy</span></h1>
+      <p class="hero-meta">GeoTag - AdFree Experience (com.dhruva12.geotag)</p>
+    </div>
+  </section>
+
   <main>
-    <h1>Privacy Policy</h1>
-    <p class="meta">
-      <strong>GeoTag - AdFree Experience</strong> &middot; Package: <code>com.dhruva12.geotag</code> &middot; Last updated: December 30, 2026
-    </p>
+    <!-- Section 1: The short version -->
+    <section class="section">
+      <div class="container">
+        <div class="section-grid">
+          <aside class="section-aside">
+            <h2>The short version</h2>
+            <p>We don&rsquo;t sell your data, show ads, or upload your photos to any server.</p>
+          </aside>
+          <div class="section-body">
+            <h3>Who we are</h3>
+            <p>
+              <strong>GeoTag - AdFree Experience</strong> (&ldquo;GeoTag&rdquo;, &ldquo;the App&rdquo;) is a mobile
+              camera and photo-geotagging application developed and operated by <strong>Dhruva Singh</strong>
+              (package ID: <code>com.dhruva12.geotag</code>). If you have any questions about this policy, you can
+              reach us at <a href="mailto:quibblespace@gmail.com">quibblespace@gmail.com</a>.
+            </p>
 
-    <h2>1. Who We Are</h2>
-    <p>
-      <strong>GeoTag - AdFree Experience</strong> (&ldquo;GeoTag&rdquo;, &ldquo;the App&rdquo;) is a mobile camera and
-      photo-geotagging application developed and operated by <strong>Dhruva Singh</strong>. This Privacy Policy explains
-      what information the App accesses, how it is used, and how your privacy is protected when you use GeoTag.
-    </p>
+            <h3>Scope &amp; commitment</h3>
+            <p>
+              This Privacy Policy applies to all versions of GeoTag on Android and iOS. GeoTag is designed as a
+              privacy-first, offline-capable utility: your photos, location tags, and notes belong to you and remain
+              on your device.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    <h2>2. Information We Access</h2>
-    <p>
-      GeoTag does <strong>not</strong> require user registration, an email address, or an account. To provide its core
-      camera and geotagging features, the App requests access to the following device permissions:
-    </p>
-    <ul>
-      <li><strong>Camera:</strong> Used solely to capture photos directly within the App.</li>
-      <li><strong>Precise Location (GPS):</strong> Used to read your current latitude, longitude, altitude, and heading
-        so the App can embed GPS EXIF metadata into your photos and display location overlays.</li>
-      <li><strong>Photos &amp; Media Library:</strong> Used to import existing photos for geotagging, read embedded
-        location metadata from imported images, and save geotagged copies to your device gallery.</li>
-    </ul>
+    <!-- Section 2: What we access & why -->
+    <section class="section">
+      <div class="container">
+        <div class="section-grid">
+          <aside class="section-aside">
+            <h2>What we access &amp; why</h2>
+            <p>Permissions the App needs to capture and geotag your photos on-device.</p>
+          </aside>
+          <div class="section-body">
+            <h3>No account or personal profile</h3>
+            <p>
+              GeoTag does not require registration, login, an email address, a username, or a password. We do not
+              collect your name, phone number, contacts, or payment information.
+            </p>
 
-    <h2>3. Photos, Metadata &amp; On-Device Storage</h2>
-    <ul>
-      <li><strong>Local Storage Only:</strong> All photos, notes, tags, and location metadata you capture or edit are
-        stored locally on your device. Your photos are never uploaded to any developer-owned server.</li>
-      <li><strong>No Ads, No Analytics, No Tracking:</strong> GeoTag is an ad-free experience. It does not include
-        advertising SDKs, analytics trackers, or cross-app tracking.</li>
-      <li><strong>No Payments or Billing:</strong> The App does not process payments or collect financial information.</li>
-    </ul>
+            <h3>Camera</h3>
+            <p>
+              Camera access is used solely to display the live viewfinder and capture photos when you press the shutter
+              button. Live camera frames are processed strictly in memory on your device and are never recorded in the
+              background, streamed, or transmitted to any server.
+            </p>
 
-    <h2>4. Third-Party Services &amp; Data Sharing</h2>
-    <p>
-      We do not sell, rent, or trade your personal data. To convert GPS coordinates into readable street addresses and
-      render map and country flag previews, the App may send only the necessary coordinates or country code to the
-      following services:
-    </p>
-    <ul>
-      <li><strong>Device Native Geocoder (Google / Android Location Services):</strong> Used first to reverse-geocode
-        coordinates into human-readable addresses.</li>
-      <li><strong>OpenStreetMap Nominatim:</strong> Used as a fallback reverse-geocoding service when the device&rsquo;s
-        native geocoder is unavailable.</li>
-      <li><strong>Esri ArcGIS (World Imagery / World Street Map):</strong> Used to load map tile previews for your
-        photo&rsquo;s coordinates.</li>
-      <li><strong>FlagCDN:</strong> Used to load country flag icons based on the resolved country code.</li>
-    </ul>
-    <p>
-      When you explicitly tap <em>Open in Maps</em> or <em>Share</em>, your chosen external app (such as Google Maps or
-      a messaging app) receives only the location or image you choose to share.
-    </p>
+            <h3>Precise location (GPS)</h3>
+            <p>
+              When you grant foreground location permission, GeoTag reads your device&rsquo;s GPS coordinates (latitude,
+              longitude, altitude, accuracy, and compass heading) to:
+            </p>
+            <ul>
+              <li>Embed standard GPS EXIF metadata directly into the JPEG photos you capture or edit.</li>
+              <li>Display your current locality, coordinates, and timestamp on the geotag overlay.</li>
+              <li>Allow you to manually search, adjust, or override coordinates before or after taking a photo.</li>
+            </ul>
 
-    <h2>5. Data Retention &amp; Deletion</h2>
-    <p>
-      Because all data is stored locally on your device, you remain in full control. You can delete any photo from
-      GeoTag at any time inside the Gallery or Preview screens, or uninstall the App / clear app storage to remove all
-      locally stored records.
-    </p>
+            <h3>Photos &amp; media library</h3>
+            <p>
+              Photo library and media location permissions are used only when you choose to:
+            </p>
+            <ul>
+              <li><strong>Import existing photos:</strong> read embedded EXIF GPS coordinates and timestamps from photos
+                you select.</li>
+              <li><strong>Save geotagged copies:</strong> export your geotagged photo (with rendered overlay and
+                embedded GPS EXIF) back to your device&rsquo;s gallery.</li>
+            </ul>
 
-    <h2>6. Children&rsquo;s Privacy</h2>
-    <p>
-      GeoTag is a general-purpose utility app and does not knowingly collect personal information from children.
-    </p>
+            <h3>Custom notes &amp; tags</h3>
+            <p>
+              Any custom notes, project labels, or tags you type into GeoTag are stored locally on your device alongside
+              the photo&rsquo;s metadata so you can organize and search your gallery.
+            </p>
 
-    <h2>7. Changes to This Policy</h2>
-    <p>
-      We may update this Privacy Policy from time to time. Any updates will be posted on this page with a revised
-      &ldquo;Last updated&rdquo; date.
-    </p>
+            <h3>Why we may use it</h3>
+            <ul>
+              <li><strong>Your consent:</strong> to access your camera, device location, and photo library only after
+                you grant permission.</li>
+              <li><strong>Core functionality:</strong> to embed GPS EXIF data, render geotag overlays, and organize your
+                photos locally.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
 
-    <h2>8. Contact</h2>
-    <p>
-      If you have any questions or concerns about this Privacy Policy, please contact <strong>Dhruva Singh</strong> at
-      <a href="mailto:quibblespace@gmail.com">quibblespace@gmail.com</a>.
-    </p>
+    <!-- Section 3: Storage, processing & sharing -->
+    <section class="section">
+      <div class="container">
+        <div class="section-grid">
+          <aside class="section-aside">
+            <h2>Storage &amp; sharing</h2>
+            <p>Your photos stay on your device. Only coordinates are used for maps and addresses.</p>
+          </aside>
+          <div class="section-body">
+            <h3>On-device storage</h3>
+            <p>
+              All captured and imported photos are stored inside the App&rsquo;s private document storage on your
+              device, and their metadata (coordinates, resolved address, timestamp, and notes) is saved locally in
+              on-device storage. GeoTag does not operate backend servers to store or back up your media.
+            </p>
+
+            <h3>No ads, analytics, or tracking</h3>
+            <p>
+              GeoTag provides an ad-free experience. We do not integrate advertising networks, behavioral analytics,
+              crash-reporting trackers, or third-party data brokers, and we do not track you across other apps or
+              websites.
+            </p>
+
+            <h3>Third-party services</h3>
+            <p>
+              We do not sell, rent, or trade your personal data. To convert GPS coordinates into readable street
+              addresses and render map and country flag previews, the App may send only the necessary coordinates or
+              country code (never your photos or identity) to:
+            </p>
+            <ul>
+              <li><strong>Device Native Geocoder (Google / Android Location Services):</strong> used first to
+                reverse-geocode coordinates into human-readable addresses.</li>
+              <li><strong>OpenStreetMap Nominatim:</strong> used as a fallback reverse-geocoding service when the
+                device&rsquo;s native geocoder is unavailable.</li>
+              <li><strong>Esri ArcGIS (World Imagery / World Street Map):</strong> used to load map tile previews for
+                your photo&rsquo;s coordinates.</li>
+              <li><strong>FlagCDN:</strong> used to load country flag icons based on the resolved country code.</li>
+            </ul>
+
+            <h3>Sharing &amp; external apps</h3>
+            <p>
+              When you explicitly tap <em>Open in Maps</em> or <em>Share</em>, your chosen external app (such as Google
+              Maps or a messaging app) receives only the location or image you choose to share.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Your control, security & contact -->
+    <section class="section">
+      <div class="container">
+        <div class="section-grid">
+          <aside class="section-aside">
+            <h2>Your control &amp; contact</h2>
+            <p>How to manage permissions, delete your data, and reach the developer.</p>
+          </aside>
+          <div class="section-body">
+            <h3>Data retention &amp; deletion</h3>
+            <p>
+              Because all data is stored locally on your device, you remain in full control. You can delete individual
+              or multiple photos from GeoTag at any time inside the Gallery or Preview screens (any copies you
+              previously
+              saved to your device&rsquo;s main gallery remain untouched). You can also clear app storage or uninstall
+              the App to remove all locally stored records.
+            </p>
+
+            <h3>Revoking permissions</h3>
+            <p>
+              You can revoke Camera, Location, or Photos permissions at any time in your device&rsquo;s system settings.
+              If you revoke location permission, you can still use GeoTag by entering or searching locations manually.
+            </p>
+
+            <h3>Children&rsquo;s privacy</h3>
+            <p>
+              GeoTag is a general-purpose utility app and does not knowingly collect personal information from children
+              under the age of 13 (or the applicable age in your jurisdiction).
+            </p>
+
+            <h3>Changes to this policy</h3>
+            <p>
+              We may update this Privacy Policy from time to time to reflect app improvements or legal requirements.
+              Any updates will be posted on this page with a revised &ldquo;Last updated&rdquo; date.
+            </p>
+
+            <h3>Contact</h3>
+            <p>
+              If you have any questions, requests, or concerns about this Privacy Policy, please contact
+              <strong>Dhruva Singh</strong> at <a href="mailto:quibblespace@gmail.com">quibblespace@gmail.com</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 </body>
 
