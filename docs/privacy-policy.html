@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy - GeoTag</title>
+  <style>
+    :root {
+      color-scheme: dark light;
+      --bg: #0c0d10;
+      --card: #16181d;
+      --text: #f0f1f4;
+      --muted: #9ca3af;
+      --accent: #a9c7ff;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #2563eb;
+        --border: #e2e8f0;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 32px 16px;
+    }
+
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 28px;
+    }
+
+    h1 {
+      margin-top: 0;
+      font-size: 1.75rem;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      margin-top: 1.75rem;
+      font-size: 1.15rem;
+      color: var(--accent);
+    }
+
+    p,
+    li {
+      color: var(--text);
+      font-size: 0.97rem;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+
+    ul {
+      padding-left: 1.25rem;
+    }
+
+    a {
+      color: var(--accent);
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>Privacy Policy for GeoTag</h1>
+    <p class="meta">Last updated: December 30, 2026 &middot; Package: com.dhruva12.geotag</p>
+
+    <p>
+      GeoTag (&ldquo;the App&rdquo;) is a camera and photo-geotagging application developed by dhruva12.
+      This Privacy Policy explains what data the App accesses, how it is used, and how your privacy is protected.
+    </p>
+
+    <h2>1. Information We Access</h2>
+    <p>To provide its core camera and geotagging features, GeoTag requests the following device permissions:</p>
+    <ul>
+      <li><strong>Camera:</strong> Used solely to capture photos within the App.</li>
+      <li><strong>Precise Location (GPS):</strong> Used to read your current latitude, longitude, altitude, and heading
+        so the App can embed GPS EXIF metadata into your photos and display location overlays.</li>
+      <li><strong>Photos / Media Library:</strong> Used to import existing photos for geotagging, read embedded location
+        metadata from imported images, and save geotagged copies to your device gallery.</li>
+    </ul>
+
+    <h2>2. How Your Data Is Used &amp; Stored</h2>
+    <ul>
+      <li><strong>On-Device Storage:</strong> All photos, notes, and location metadata you capture or edit are stored
+        locally on your device. GeoTag does not require an account and does not upload your photos to any
+        developer-owned server.</li>
+      <li><strong>No Ads or Tracking:</strong> GeoTag does not use advertising SDKs, analytics trackers, or cross-app
+        tracking.</li>
+    </ul>
+
+    <h2>3. Third-Party Services &amp; Data Sharing</h2>
+    <p>
+      GeoTag does not sell or rent your personal data. To convert GPS coordinates into readable street addresses and
+      render map/flag previews, the App may send only the necessary coordinates or country code to:
+    </p>
+    <ul>
+      <li><strong>Device Native Geocoder (Google / Android Location Services):</strong> Used first to reverse-geocode
+        coordinates into addresses.</li>
+      <li><strong>OpenStreetMap Nominatim:</strong> Used as a fallback reverse-geocoding service when the device&rsquo;s
+        native geocoder is unavailable.</li>
+      <li><strong>Esri ArcGIS World Imagery / Street Map:</strong> Used to load map tile previews for your photo&rsquo;s
+        coordinates.</li>
+      <li><strong>FlagCDN:</strong> Used to load country flag icons based on the resolved country code.</li>
+    </ul>
+    <p>
+      When you tap <em>Open in Maps</em> or <em>Share</em>, your chosen external app (such as Google Maps or a messaging
+      app) receives the location or image you explicitly choose to share.
+    </p>
+
+    <h2>4. Data Retention &amp; Deletion</h2>
+    <p>
+      You can delete any photo stored inside GeoTag at any time from the Gallery or Preview screens, or clear app data /
+      uninstall the App to remove all locally stored records.
+    </p>
+
+    <h2>5. Children&rsquo;s Privacy</h2>
+    <p>
+      GeoTag is a general-purpose utility app and does not knowingly collect personal information from children.
+    </p>
+
+    <h2>6. Changes to This Policy</h2>
+    <p>
+      We may update this Privacy Policy from time to time. Any changes will be posted on this page with an updated
+      &ldquo;Last updated&rdquo; date.
+    </p>
+
+    <h2>7. Contact</h2>
+    <p>
+      If you have any questions about this Privacy Policy, please contact the developer via the support email listed on
+      the Google Play store listing.
+    </p>
+  </main>
+</body>
+
+</html>

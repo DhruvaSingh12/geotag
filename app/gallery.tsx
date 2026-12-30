@@ -714,6 +714,16 @@ export default function GalleryScreen() {
                 <Ionicons name="search-outline" size={20} color="#ffffff" />
               </TouchableOpacity>
 
+              <TouchableOpacity
+                onPress={() => router.push("/privacy")}
+                className="h-10 w-10 items-center justify-center rounded-full bg-[#202227]"
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Privacy Policy"
+              >
+                <Ionicons name="information-circle-outline" size={20} color="#dbe6ff" />
+              </TouchableOpacity>
+
             </View>
           )}
         </View>
